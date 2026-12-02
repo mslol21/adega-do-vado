@@ -1,41 +1,105 @@
 import { DataContext } from './useData';
 import React, { useState, useEffect, useCallback } from 'react';
-import type { Product, Category, GlobalOption, ShopSettings } from '../types';
+import type { Product, Category, GlobalOption, ShopSettings, Variation, CustomizationList } from '../types';
 import { supabase, isOfflineMode } from '../lib/supabase';
 import type { StoreConfig } from '../types/store';
 import { catalogQuery, catalogPages } from '../utils/catalogQuery';
+import { sanitizeImageUrl, sanitizeImageList } from '../utils/imageFallback';
 
 interface DataProviderProps {
   children: React.ReactNode;
   storeConfig: StoreConfig;
 }
 
+interface RawDbProduct {
+  id: string;
+  store_id?: string;
+  name: string;
+  description?: string | null;
+  price?: number | string | null;
+  image?: string | null;
+  images?: unknown;
+  category?: string | null;
+  subcategory?: string | null;
+  is_customizable?: boolean | null;
+  is_active?: boolean | null;
+  available_colors?: string | string[] | null;
+  has_name_option?: boolean | null;
+  name_price?: number | string | null;
+  variations?: Variation[] | null;
+  customization_lists?: CustomizationList[] | null;
+  wholesale_price?: number | string | null;
+  wholesale_min_quantity?: number | string | null;
+  stock_quantity?: number | string | null;
+  promotional_price?: number | string | null;
+  barcode?: string | null;
+}
+
+interface RawDbGlobalOption {
+  id: string;
+  type: 'color' | 'assembly';
+  name: string;
+  price?: number;
+  image?: string | null;
+  category_ids?: string[] | null;
+  group?: string;
+}
+
+const CACHE_VERSION = 'v2';
+const productsCacheKey = (storeId: string) => `vado_cached_products_${CACHE_VERSION}_${storeId}`;
+const categoriesCacheKey = (storeId: string) => `vado_cached_categories_${CACHE_VERSION}_${storeId}`;
+
+function sanitizeCachedProducts(items: Product[]): Product[] {
+  return items.map(p => ({
+    ...p,
+    image: sanitizeImageUrl(p.image),
+    images: sanitizeImageList(p.images),
+  }));
+}
+
+function sanitizeCachedCategories(items: Category[]): Category[] {
+  return items.map(c => ({
+    ...c,
+    image: sanitizeImageUrl(c.image),
+  }));
+}
+
+function readInitialProducts(storeConfig: StoreConfig): Product[] {
+  try {
+    // Limpa cache v1 legado que pode conter URLs mortas do antigo Supabase Storage
+    localStorage.removeItem(`vado_cached_products_${storeConfig.id}`);
+    const cached = localStorage.getItem(productsCacheKey(storeConfig.id));
+    if (cached) {
+      const parsed: unknown = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return sanitizeCachedProducts(parsed as Product[]);
+      }
+    }
+  } catch {
+    // Ignora falha de leitura de localStorage em modo privado ou storage corrompido
+  }
+  return sanitizeCachedProducts(storeConfig.products || []);
+}
+
+function readInitialCategories(storeConfig: StoreConfig): Category[] {
+  try {
+    localStorage.removeItem(`vado_cached_categories_${storeConfig.id}`);
+    const cached = localStorage.getItem(categoriesCacheKey(storeConfig.id));
+    if (cached) {
+      const parsed: unknown = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return sanitizeCachedCategories(parsed as Category[]);
+      }
+    }
+  } catch {
+    // Ignora falha de leitura de localStorage
+  }
+  return sanitizeCachedCategories(storeConfig.categories || []);
+}
+
 export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfig }) => {
-  // Leitura inicial de cache local ou fallback da configuração da loja
-  const getInitialProducts = (): Product[] => {
-    try {
-      const cached = localStorage.getItem(`vado_cached_products_${storeConfig.id}`);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return storeConfig.products || [];
-  };
-
-  const getInitialCategories = (): Category[] => {
-    try {
-      const cached = localStorage.getItem(`vado_cached_categories_${storeConfig.id}`);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {}
-    return storeConfig.categories || [];
-  };
-
-  const [products, setProducts] = useState<Product[]>(getInitialProducts);
-  const [categories, setCategories] = useState<Category[]>(getInitialCategories);
+  const [products, setProducts] = useState<Product[]>(() => readInitialProducts(storeConfig));
+  const [categories, setCategories] = useState<Category[]>(() => readInitialCategories(storeConfig));
   const [globalOptions, setGlobalOptions] = useState<GlobalOption[]>([]);
   const [settings, setSettings] = useState<ShopSettings>({
     name: storeConfig.name,
@@ -52,17 +116,16 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
   const [loadError, setLoadError] = useState<string | null>(null);
   const [productsLoaded, setProductsLoaded] = useState(() => {
     if (isOfflineMode) return true;
-    const initial = getInitialProducts();
-    return initial.length > 0;
+    return readInitialProducts(storeConfig).length > 0;
   });
 
   const fetchData = useCallback(() => {
     if (isOfflineMode) return Promise.resolve();
     return Promise.all([
-      catalogPages<any>((from, to, signal) => supabase.from('products').select('*').eq('store_id', storeConfig.id).order('id').range(from, to).abortSignal(signal), 25),
+      catalogPages<RawDbProduct>((from, to, signal) => supabase.from('products').select('*').eq('store_id', storeConfig.id).order('id').range(from, to).abortSignal(signal), 25),
       catalogQuery<ShopSettings>(signal => supabase.from('settings').select('*').eq('store_id', storeConfig.id).abortSignal(signal).maybeSingle()),
       catalogQuery<Category[]>(signal => supabase.from('categories').select('*').eq('store_id', storeConfig.id).order('name').abortSignal(signal)),
-      catalogQuery<any[]>(signal => supabase.from('global_options').select('*').order('name').abortSignal(signal)),
+      catalogQuery<RawDbGlobalOption[]>(signal => supabase.from('global_options').select('*').order('name').abortSignal(signal)),
     ]).then(([
       { data: productsData, error: productsError },
       { data: settingsData, error: settingsError },
@@ -79,67 +142,82 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
         : null);
 
       if (!productsError) {
-      if (productsData && productsData.length > 0) {
-        const mappedProducts = productsData.map(p => ({
-          ...p,
-          images: p.images || [],
-          isCustomizable: p.is_customizable,
-          isActive: p.is_active,
-          flavors: p.available_colors,
-          hasNameOption: p.has_name_option,
-          namePrice: p.name_price !== null && p.name_price !== undefined ? parseFloat(String(p.name_price).replace(',', '.')) : undefined,
-          variations: p.variations || [],
-          customizationLists: p.customization_lists || [],
-          price: p.price !== null && p.price !== undefined ? parseFloat(String(p.price).replace(',', '.')) : 0,
-          wholesalePrice: p.wholesale_price !== null && p.wholesale_price !== undefined && p.wholesale_price !== '' ? parseFloat(String(p.wholesale_price).replace(',', '.')) : undefined,
-          wholesaleMinQuantity: p.wholesale_min_quantity !== null && p.wholesale_min_quantity !== undefined && p.wholesale_min_quantity !== '' ? parseInt(String(p.wholesale_min_quantity), 10) : undefined,
-          stockQuantity: p.stock_quantity !== null && p.stock_quantity !== undefined && p.stock_quantity !== '' ? parseInt(String(p.stock_quantity), 10) : 0,
-          promotionalPrice: p.promotional_price !== null && p.promotional_price !== undefined && p.promotional_price !== '' ? parseFloat(String(p.promotional_price).replace(',', '.')) : undefined
-        }));
-        setProducts(mappedProducts);
-        try {
-          localStorage.setItem(`vado_cached_products_${storeConfig.id}`, JSON.stringify(mappedProducts));
-        } catch (e) {}
-      } else if (storeConfig.products && storeConfig.products.length > 0) {
-        setProducts(storeConfig.products);
-      }
-      setProductsLoaded(true);
+        if (productsData && productsData.length > 0) {
+          const mappedProducts: Product[] = productsData.map(p => ({
+            id: p.id,
+            name: p.name,
+            description: p.description ?? '',
+            image: sanitizeImageUrl(p.image),
+            images: sanitizeImageList(p.images),
+            category: p.category ?? undefined,
+            subcategory: p.subcategory ?? undefined,
+            barcode: p.barcode ?? undefined,
+            isCustomizable: p.is_customizable ?? false,
+            isActive: p.is_active ?? true,
+            flavors: p.available_colors ?? undefined,
+            hasNameOption: p.has_name_option ?? false,
+            namePrice: p.name_price !== null && p.name_price !== undefined ? parseFloat(String(p.name_price).replace(',', '.')) : undefined,
+            variations: p.variations || [],
+            customizationLists: p.customization_lists || [],
+            price: p.price !== null && p.price !== undefined ? parseFloat(String(p.price).replace(',', '.')) : 0,
+            wholesalePrice: p.wholesale_price !== null && p.wholesale_price !== undefined && p.wholesale_price !== '' ? parseFloat(String(p.wholesale_price).replace(',', '.')) : undefined,
+            wholesaleMinQuantity: p.wholesale_min_quantity !== null && p.wholesale_min_quantity !== undefined && p.wholesale_min_quantity !== '' ? parseInt(String(p.wholesale_min_quantity), 10) : undefined,
+            stockQuantity: p.stock_quantity !== null && p.stock_quantity !== undefined && p.stock_quantity !== '' ? parseInt(String(p.stock_quantity), 10) : 0,
+            promotionalPrice: p.promotional_price !== null && p.promotional_price !== undefined && p.promotional_price !== '' ? parseFloat(String(p.promotional_price).replace(',', '.')) : undefined,
+          }));
+          setProducts(mappedProducts);
+          try {
+            localStorage.setItem(productsCacheKey(storeConfig.id), JSON.stringify(mappedProducts));
+          } catch {
+            // Quota do localStorage pode estar cheia em imagens Base64 legadas; segue em memória
+          }
+        } else if (storeConfig.products && storeConfig.products.length > 0) {
+          setProducts(sanitizeCachedProducts(storeConfig.products));
+        }
+        setProductsLoaded(true);
       }
 
       if (!settingsError && settingsData) setSettings(settingsData);
 
       if (!categoriesError) {
-      if (catData && catData.length > 0) {
-        setCategories(catData);
-        try {
-          localStorage.setItem(`vado_cached_categories_${storeConfig.id}`, JSON.stringify(catData));
-        } catch (e) {}
-      } else if (storeConfig.categories && storeConfig.categories.length > 0) {
-        setCategories(storeConfig.categories);
-      }
+        if (catData && catData.length > 0) {
+          const sanitizedCats = sanitizeCachedCategories(catData);
+          setCategories(sanitizedCats);
+          try {
+            localStorage.setItem(categoriesCacheKey(storeConfig.id), JSON.stringify(sanitizedCats));
+          } catch {
+            // Ignora falha de escrita em localStorage
+          }
+        } else if (storeConfig.categories && storeConfig.categories.length > 0) {
+          setCategories(sanitizeCachedCategories(storeConfig.categories));
+        }
       }
 
       if (!optionsError) {
-      const mappedOptions = (optData || []).map(o => ({
-        ...o,
-        categoryIds: o.category_ids || []
-      }));
-      setGlobalOptions(mappedOptions);
+        const mappedOptions: GlobalOption[] = (optData || []).map(o => ({
+          id: o.id,
+          type: o.type,
+          name: o.name,
+          price: o.price,
+          image: sanitizeImageUrl(o.image),
+          group: o.group,
+          categoryIds: o.category_ids || [],
+        }));
+        setGlobalOptions(mappedOptions);
       }
-
     }).catch(error => {
-      console.warn('⚠️ Erro ao consultar dados no Supabase (ativando contingência local):', error);
-      // Se o banco retornou 402 ou erro de rede, assegura que o catálogo continue funcionando
-      setProducts(prev => (prev && prev.length > 0 ? prev : (storeConfig.products || [])));
-      setCategories(prev => (prev && prev.length > 0 ? prev : (storeConfig.categories || [])));
-      
-      // Se não houver nenhum produto sequer, exibe aviso
-      const hasAnyProduct = (storeConfig.products && storeConfig.products.length > 0) || getInitialProducts().length > 0;
+      console.warn('⚠️ Erro ao consultar dados no Neon (ativando contingência local):', error);
+      const fallbackProducts = sanitizeCachedProducts(storeConfig.products || []);
+      const fallbackCategories = sanitizeCachedCategories(storeConfig.categories || []);
+      setProducts(prev => (prev && prev.length > 0 ? prev : fallbackProducts));
+      setCategories(prev => (prev && prev.length > 0 ? prev : fallbackCategories));
+
+      const hasAnyProduct = fallbackProducts.length > 0 || readInitialProducts(storeConfig).length > 0;
       if (!hasAnyProduct) {
         setLoadError('Não foi possível carregar os produtos. Verifique sua conexão.');
       }
     }).finally(() => setLoading(false));
-  }, [storeConfig.id]);
+  }, [storeConfig]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
 
@@ -150,10 +228,8 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
       return;
     }
 
-    // Ensure category exists in Supabase to avoid foreign key violation (error 23503)
-    // This covers both DB categories and locally-defined categories from config
+    // Garante existência da categoria no Neon para evitar violação de chave estrangeira (23503)
     if (product.category) {
-      // First try to find in current state, else fall back to storeConfig.categories
       const cat =
         categories.find(c => c.id === product.category) ||
         storeConfig.categories.find(c => c.id === product.category);
@@ -171,7 +247,6 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
         );
         if (catError) {
           console.error('Erro ao sincronizar categoria antes do produto:', catError);
-          // Don't throw here — proceed and let the product insert show the real error
         }
       }
     }
@@ -200,7 +275,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
 
     if (error) {
       const msg = `Código: ${error.code}\nMensagem: ${error.message}\nDetalhes: ${error.details ?? ''}\nDica: ${error.hint ?? ''}`;
-      console.error('Erro detalhado do Supabase (addProduct):', error);
+      console.error('Erro detalhado do Neon (addProduct):', error);
       throw new Error(msg);
     }
     await fetchData();
@@ -212,7 +287,6 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
       return;
     }
 
-    // Ensure category exists in Supabase to avoid foreign key violation (error 23503)
     if (product.category) {
       const cat =
         categories.find(c => c.id === product.category) ||
@@ -257,7 +331,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
     });
     if (error) {
       const msg = `Código: ${error.code}\nMensagem: ${error.message}\nDetalhes: ${error.details ?? ''}\nDica: ${error.hint ?? ''}`;
-      console.error('Erro detalhado do Supabase (updateProduct):', error);
+      console.error('Erro detalhado do Neon (updateProduct):', error);
       throw new Error(msg);
     }
     await fetchData();
@@ -310,7 +384,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
       body: form,
       cache: 'no-store',
     });
-    const result = await response.json() as {url?: string; error?: string};
+    const result = await response.json() as { url?: string; error?: string };
     if (!response.ok || !result.url) throw new Error(result.error || 'Falha ao enviar a imagem ao Neon.');
     return result.url;
   };
@@ -323,12 +397,12 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
     }
     const { data, error } = await supabase
       .from('categories')
-      .insert([{ 
-        id: category.name?.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') || Math.random().toString(36).substr(2, 9), 
-        name: category.name, 
+      .insert([{
+        id: newId,
+        name: category.name,
         image: category.image ?? '',
         subcategories: category.subcategories || ['Todos'],
-        store_id: storeConfig.id 
+        store_id: storeConfig.id
       }])
       .select();
     if (error) {
@@ -344,10 +418,10 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
       setCategories(categories.map(c => c.id === category.id ? category : c));
       return;
     }
-    const { error } = await supabase.from('categories').update({ 
+    const { error } = await supabase.from('categories').update({
       name: category.name,
       image: category.image,
-      subcategories: category.subcategories 
+      subcategories: category.subcategories
     }).eq('id', category.id);
     if (error) console.error(error);
     setCategories(categories.map(c => c.id === category.id ? category : c));

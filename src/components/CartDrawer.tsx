@@ -6,6 +6,7 @@ import { useStore } from '../context/useStore';
 import { useOrders } from '../context/useOrders';
 import { fetchCoordinatesByCep as fetchLatLon, fetchCoordinatesByAddress, calculateDrivingDistanceKm, calculateDeliveryFee } from '../utils/distance';
 import { getItemUnitPrice } from '../utils/price';
+import { IMAGE_PLACEHOLDER_SVG, handleImageError, sanitizeImageUrl } from '../utils/imageFallback';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -234,7 +235,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
         })
       });
     } catch (err) {
-      console.error('Erro ao salvar pedido no Supabase:', err);
+      console.error('Erro ao salvar pedido no Neon:', err);
       alert(err instanceof Error ? err.message : 'Não foi possível gravar o pedido. Seu carrinho foi mantido.');
       return;
     } finally {
@@ -405,8 +406,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose }) => {
                           <div className="w-24 h-24 rounded-2xl overflow-hidden flex-shrink-0 border shadow-inner group-hover:border-accent transition-colors"
                                style={{ backgroundColor: theme.bgPrimary, borderColor: isWholesale ? '#10B98130' : `${theme.accent}10` }}>
                             <img 
-                              src={item.image} 
+                              src={sanitizeImageUrl(item.image) || IMAGE_PLACEHOLDER_SVG} 
                               alt={item.name} 
+                              onError={handleImageError}
                               className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 ease-out" 
                             />
                           </div>

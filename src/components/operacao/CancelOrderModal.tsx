@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useOrders } from '../../context/useOrders';
+import { useAuth } from '../../context/useAuth';
+import { isOfflineMode } from '../../lib/supabase';
 import type { Order } from '../../types';
 import { ShieldAlert, X, Lock, CheckCircle2 } from 'lucide-react';
 
@@ -10,6 +12,7 @@ interface CancelOrderModalProps {
 
 export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({ order, onClose }) => {
   const { updateOrderStatus } = useOrders();
+  const { profile } = useAuth();
   const [adminPassword, setAdminPassword] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -19,33 +22,31 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({ order, onClo
     e.preventDefault();
     setError('');
 
-    if (!adminPassword.trim()) {
-      setError('Por favor, informe a senha de administrador.');
-      return;
-    }
-
-    // Busca a senha customizada de admin para esta loja no localStorage, ou usa as senhas padrao
-    const customAdminPin = localStorage.getItem(`op_pin_ADMIN_${order.store_id}`) || localStorage.getItem('op_pin_ADMIN');
-    
-    let isValid: boolean;
-    if (customAdminPin) {
-      isValid = adminPassword.trim() === customAdminPin.trim();
+    if (!isOfflineMode) {
+      // Online com Neon Auth: valida autorização via sessão autenticada e RLS no servidor
+      if (profile?.role !== 'ADMIN' || profile.store_id !== order.store_id) {
+        setError('Apenas administradores autenticados desta loja podem cancelar pedidos.');
+        return;
+      }
     } else {
-      const input = adminPassword.trim();
-      isValid = input === 'vado2025' || input === '2025' || input === 'admin';
-    }
-
-    if (!isValid) {
-      setError('Senha de Administrador incorreta! Apenas administradores podem cancelar pedidos.');
-      return;
+      // Modo offline local: exige PIN configurado no dispositivo (sem senha hardcoded no código)
+      if (!adminPassword.trim()) {
+        setError('Por favor, informe o PIN de administrador configurado no terminal.');
+        return;
+      }
+      const customAdminPin = localStorage.getItem(`op_pin_ADMIN_${order.store_id}`) || localStorage.getItem('op_pin_ADMIN');
+      if (!customAdminPin || adminPassword.trim() !== customAdminPin.trim()) {
+        setError('PIN de administrador incorreto ou não configurado neste terminal.');
+        return;
+      }
     }
 
     try {
       setLoading(true);
       await updateOrderStatus(order.id, 'CANCELADO', reason.trim() || 'Cancelado pelo Administrador');
       onClose();
-    } catch {
-      setError('Erro ao cancelar o pedido. Tente novamente.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao cancelar o pedido. Tente novamente.');
     } finally {
       setLoading(false);
     }
@@ -67,24 +68,28 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({ order, onClo
           </div>
           <div>
             <h3 className="text-lg font-serif font-bold text-red-400">Cancelar Pedido #{order.order_number}</h3>
-            <p className="text-xs text-[#9B8E7D]">Requer confirmação com Senha de Admin</p>
+            <p className="text-xs text-[#9B8E7D]">
+              {isOfflineMode ? 'Requer PIN de Administrador configurado no terminal' : 'Confirmado via sessão administrativa autenticada'}
+            </p>
           </div>
         </div>
 
         <form onSubmit={handleCancel} className="space-y-4">
-          <div>
-            <label className="block text-xs font-bold text-[#C9963C] mb-1 flex items-center gap-1.5">
-              <Lock size={12} /> Senha do Administrador *
-            </label>
-            <input
-              type="password"
-              placeholder="Digite a Senha de Admin"
-              value={adminPassword}
-              onChange={(e) => setAdminPassword(e.target.value)}
-              className="w-full bg-[#080508] border border-[#C9963C]/30 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-red-500 tracking-wider font-bold"
-              autoFocus
-            />
-          </div>
+          {isOfflineMode && (
+            <div>
+              <label className="block text-xs font-bold text-[#C9963C] mb-1 flex items-center gap-1.5">
+                <Lock size={12} /> PIN do Administrador *
+              </label>
+              <input
+                type="password"
+                placeholder="Digite o PIN de Admin"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                className="w-full bg-[#080508] border border-[#C9963C]/30 rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-red-500 tracking-wider font-bold"
+                autoFocus
+              />
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-bold text-[#9B8E7D] mb-1">
@@ -96,6 +101,7 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({ order, onClo
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               className="w-full bg-[#080508] border border-white/10 rounded-xl p-3 text-xs text-white outline-none focus:border-[#C9963C] resize-none"
+              autoFocus={!isOfflineMode}
             />
           </div>
 

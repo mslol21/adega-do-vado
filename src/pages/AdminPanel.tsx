@@ -5,6 +5,7 @@ import { useAuth } from '../context/useAuth';
 import { supabase, isOfflineMode } from '../lib/supabase';
 import { useStore } from '../context/useStore';
 import type { Product, Category } from '../types';
+import { handleImageError, sanitizeImageUrl } from '../utils/imageFallback';
 import {
   ShoppingBag, Grid, Settings, ArrowLeft, Plus,
   Edit2, Trash2, Save, X, Image as ImageIcon, CheckCircle, Search, QrCode, ClipboardList, KeyRound, ShieldCheck
@@ -47,12 +48,12 @@ export const AdminPanel: React.FC = () => {
   const [filterOutOfStock, setFilterOutOfStock] = useState(false);
 
   const [pins, setPins] = useState({
-    ADMIN: localStorage.getItem(`op_pin_ADMIN_${storeId}`) || localStorage.getItem('op_pin_ADMIN') || 'vado2025',
-    ATENDENTE: localStorage.getItem(`op_pin_ATENDENTE_${storeId}`) || localStorage.getItem('op_pin_ATENDENTE') || '1234',
-    RECEBIMENTO: localStorage.getItem(`op_pin_RECEBIMENTO_${storeId}`) || localStorage.getItem('op_pin_RECEBIMENTO') || '1234',
-    PREPARACAO: localStorage.getItem(`op_pin_PREPARACAO_${storeId}`) || localStorage.getItem('op_pin_PREPARACAO') || '1234',
-    SEPARACAO: localStorage.getItem(`op_pin_SEPARACAO_${storeId}`) || localStorage.getItem('op_pin_SEPARACAO') || '1234',
-    ENTREGA: localStorage.getItem(`op_pin_ENTREGA_${storeId}`) || localStorage.getItem('op_pin_ENTREGA') || '1234',
+    ADMIN: localStorage.getItem(`op_pin_ADMIN_${storeId}`) || localStorage.getItem('op_pin_ADMIN') || '',
+    ATENDENTE: localStorage.getItem(`op_pin_ATENDENTE_${storeId}`) || localStorage.getItem('op_pin_ATENDENTE') || '',
+    RECEBIMENTO: localStorage.getItem(`op_pin_RECEBIMENTO_${storeId}`) || localStorage.getItem('op_pin_RECEBIMENTO') || '',
+    PREPARACAO: localStorage.getItem(`op_pin_PREPARACAO_${storeId}`) || localStorage.getItem('op_pin_PREPARACAO') || '',
+    SEPARACAO: localStorage.getItem(`op_pin_SEPARACAO_${storeId}`) || localStorage.getItem('op_pin_SEPARACAO') || '',
+    ENTREGA: localStorage.getItem(`op_pin_ENTREGA_${storeId}`) || localStorage.getItem('op_pin_ENTREGA') || '',
   });
   const [pinsSaved, setPinsSaved] = useState(false);
 
@@ -335,8 +336,8 @@ export const AdminPanel: React.FC = () => {
                         <td className="p-4">
                           <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-lg overflow-hidden flex-shrink-0 border" style={{ borderColor: `${accent}20` }}>
-                              {p.image
-                                ? <img src={p.image} className="w-full h-full object-cover" />
+                              {sanitizeImageUrl(p.image)
+                                ? <img src={sanitizeImageUrl(p.image)} alt={p.name} onError={handleImageError} className="w-full h-full object-cover" />
                                 : <div className="w-full h-full flex items-center justify-center" style={{ background: bgCard }}><ImageIcon size={14} style={{ color: `${accent}40` }} /></div>}
                             </div>
                             <div>
@@ -417,7 +418,7 @@ export const AdminPanel: React.FC = () => {
                     )}
                   </div>
                 </div>
-                {newCatImage && <img src={newCatImage} className="h-24 rounded-xl object-cover border" style={{ borderColor: `${accent}20` }} />}
+                {sanitizeImageUrl(newCatImage) && <img src={sanitizeImageUrl(newCatImage)} alt="Preview categoria" onError={handleImageError} className="h-24 rounded-xl object-cover border" style={{ borderColor: `${accent}20` }} />}
                 <button
                   onClick={async () => { 
                     if (newCatName) { 
@@ -442,8 +443,8 @@ export const AdminPanel: React.FC = () => {
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 {categories.map(c => (
                   <div key={c.id} className="relative rounded-2xl overflow-hidden border group" style={{ borderColor: `${accent}20` }}>
-                    {c.image
-                      ? <img src={c.image} className="w-full aspect-[4/3] object-cover" />
+                    {sanitizeImageUrl(c.image)
+                      ? <img src={sanitizeImageUrl(c.image)} alt={c.name} onError={handleImageError} className="w-full aspect-[4/3] object-cover" />
                       : <div className="w-full aspect-[4/3]" style={{ background: bgCard }} />}
                     <div className="absolute inset-0" style={{ background: `linear-gradient(to top, ${theme.bgPrimary}EE, transparent 60%)` }} />
                     <div className="absolute bottom-0 left-0 right-0 p-3 flex justify-between items-end gap-1">
@@ -658,8 +659,8 @@ export const AdminPanel: React.FC = () => {
                     <div className="flex gap-3 items-start">
                       <div className="w-24 h-24 rounded-xl overflow-hidden border flex-shrink-0 flex items-center justify-center"
                         style={{ borderColor: `${accent}25`, background: theme.bgPrimary }}>
-                        {form.image
-                          ? <img src={form.image} className="w-full h-full object-cover" />
+                        {sanitizeImageUrl(form.image)
+                          ? <img src={sanitizeImageUrl(form.image)} alt="Preview produto" onError={handleImageError} className="w-full h-full object-cover" />
                           : <ImageIcon size={28} style={{ color: `${accent}30` }} />}
                       </div>
                       <div className="flex-grow space-y-2">
@@ -683,7 +684,7 @@ export const AdminPanel: React.FC = () => {
                         {form.images.map((imgUrl, idx) => (
                           <div key={idx} className="w-16 h-16 rounded-lg overflow-hidden border flex-shrink-0 relative group"
                             style={{ borderColor: `${accent}25` }}>
-                            <img src={imgUrl} className="w-full h-full object-cover" />
+                            <img src={sanitizeImageUrl(imgUrl)} alt={`Galeria ${idx + 1}`} onError={handleImageError} className="w-full h-full object-cover" />
                             <button type="button" onClick={() => setForm({ ...form, images: form.images?.filter((_, i) => i !== idx) })} 
                               className="absolute top-1 right-1 p-1 bg-black/70 rounded-full text-white opacity-0 group-hover:opacity-100 transition-opacity">
                               <X size={10}/>
@@ -759,7 +760,7 @@ export const AdminPanel: React.FC = () => {
           {field('Nome', input({ required: true, value: catForm.name || '', onChange: e => setCatForm({ ...catForm, name: e.target.value }) }))}
           {field('Imagem (URL ou upload)',
             <div className="space-y-3">
-              {catForm.image && <img src={catForm.image} className="h-24 rounded-xl object-cover border" style={{ borderColor: `${accent}20` }} />}
+              {sanitizeImageUrl(catForm.image) && <img src={sanitizeImageUrl(catForm.image)} alt="Preview categoria" onError={handleImageError} className="h-24 rounded-xl object-cover border" style={{ borderColor: `${accent}20` }} />}
               <div className="flex gap-2">
                 <div className="flex-grow">
                   {input({ placeholder: 'https://...', value: catForm.image || '', onChange: e => setCatForm({ ...catForm, image: e.target.value }) })}

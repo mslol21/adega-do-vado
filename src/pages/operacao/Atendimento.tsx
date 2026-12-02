@@ -6,6 +6,7 @@ import { Search, Plus, Minus, Trash2, ShoppingBag, ArrowLeft, Printer, Sparkles,
 import { printReceipt } from '../../utils/printReceipt';
 import { getItemUnitPrice, getItemTotalPrice } from '../../utils/price';
 import { getProductFlavors } from '../../utils/flavors';
+import { handleImageError, sanitizeImageUrl } from '../../utils/imageFallback';
 
 export const Atendimento: React.FC = () => {
   const { products, categories } = useData();
@@ -246,7 +247,7 @@ export const Atendimento: React.FC = () => {
                 className="bg-[#100810] border border-[#C9963C]/10 rounded-xl p-3 cursor-pointer hover:border-[#C9963C]/50 transition-all flex flex-col active:scale-95 relative group"
               >
                 <div className="h-24 bg-black/50 rounded-lg mb-3 flex items-center justify-center overflow-hidden">
-                  {p.image ? <img src={p.image} className="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform" /> : <span className="text-xs text-[#9B8E7D]">Sem Imagem</span>}
+                  {sanitizeImageUrl(p.image) ? <img src={sanitizeImageUrl(p.image)} alt={p.name} onError={handleImageError} className="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform" /> : <span className="text-xs text-[#9B8E7D]">Sem Imagem</span>}
                 </div>
                 <h4 className="text-xs sm:text-sm font-bold text-white flex-1 line-clamp-2">{p.name}</h4>
                 {flavors.length > 0 && (

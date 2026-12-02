@@ -8,7 +8,7 @@ const STORES = [
   { id: 'adega', label: 'Adega do Vado', icon: <GlassWater size={24} />, color: '#F2BC1B', path: '/admin/adega' },
 ];
 
-const ADMIN_PASSWORD = import.meta.env.VITE_ADMIN_PASSWORD ?? 'vado2025';
+const ADMIN_PASSWORD = (import.meta.env.VITE_ADMIN_PASSWORD || '').trim();
 
 export const AdminLogin: React.FC = () => {
   const navigate = useNavigate();
@@ -25,6 +25,10 @@ export const AdminLogin: React.FC = () => {
     if (!selectedStore || submitting) return;
     setError('');
     if (isOfflineMode) {
+      if (!ADMIN_PASSWORD) {
+        setError('Modo offline sem senha local configurada. Configure o Neon (VITE_NEON_URL / VITE_NEON_AUTH_URL) para login seguro.');
+        return;
+      }
       if (password === ADMIN_PASSWORD) {
         sessionStorage.setItem('admin_auth', 'true');
         navigate(STORES.find(s => s.id === selectedStore)?.path || '/admin/tabacaria');

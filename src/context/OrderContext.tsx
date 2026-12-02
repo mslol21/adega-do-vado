@@ -4,10 +4,9 @@ import { supabase, isOfflineMode } from '../lib/supabase';
 import type { Order, OrderItem, OrderInput, OrderStatus } from '../types';
 import { useData } from './useData';
 import { getPendingOrderId, clearPendingOrderId } from '../utils/orderAttempt';
+import { classifyOrderError } from '../utils/orderError';
 
 type SavedOrder = { order: Order; stock: { id: string; stock_quantity: number }[] };
-const errorMessage = (error: unknown) =>
-  error && typeof error === 'object' && 'message' in error ? String(error.message) : 'Não foi possível confirmar a gravação. Tente novamente.';
 
 export const OrderProvider: React.FC<{ children: React.ReactNode; storeId: string; enableSync?: boolean }> = ({ children, storeId, enableSync = false }) => {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -42,7 +41,10 @@ export const OrderProvider: React.FC<{ children: React.ReactNode; storeId: strin
           setOrders(rows.map(o => ({ ...o, items: items.filter(i => i.order_id === o.id) })));
         }
       } catch (err) {
-        if (!disposed) setError('Não foi possível atualizar a lista de pedidos: ' + errorMessage(err));
+        if (!disposed) {
+          const classified = classifyOrderError(err, isOfflineMode);
+          setError('Não foi possível atualizar a lista de pedidos: ' + classified.message);
+        }
       } finally {
         fetching = false;
         if (!disposed) {
@@ -60,7 +62,11 @@ export const OrderProvider: React.FC<{ children: React.ReactNode; storeId: strin
   }, [storeId, enableSync]);
 
   const mutate = useCallback(async (action: 'create' | 'update' | 'status', id: string, payload: OrderInput, expected?: string) => {
-    if (isOfflineMode) throw new Error('Sem conexão configurada. O pedido não foi gravado.');
+    if (isOfflineMode) {
+      const classified = classifyOrderError(null, true);
+      setError(classified.message);
+      throw new Error(classified.message);
+    }
     if (pending.current.has(id)) throw new Error('Aguarde a gravação deste pedido.');
     pending.current.add(id);
     revision.current++;
@@ -83,12 +89,13 @@ export const OrderProvider: React.FC<{ children: React.ReactNode; storeId: strin
       revision.current++;
       applyStockSnapshot(saved.stock ?? []);
       setOrders(previous => [saved.order, ...previous.filter(o => o.id !== saved.order.id)]
-        .sort((a,b) => b.created_at.localeCompare(a.created_at)));
+        .sort((a, b) => b.created_at.localeCompare(a.created_at)));
       return saved.order;
     } catch (err) {
-      const message = errorMessage(err);
-      setError(message);
-      throw new Error(message, { cause: err });
+      const classified = classifyOrderError(err, isOfflineMode);
+      console.error(`[OrderContext:${classified.kind}] Falha ao executar ${action}:`, err);
+      setError(classified.message);
+      throw new Error(classified.message, { cause: err });
     } finally {
       pending.current.delete(id);
     }
@@ -113,6 +120,11 @@ export const OrderProvider: React.FC<{ children: React.ReactNode; storeId: strin
 
   return (
     <OrderContext.Provider value={{ orders, loading: loading && !isOfflineMode, error, createOrder, updateOrderStatus, updateOrder }}>
+      {enableSync && isOfflineMode && (
+        <div role="status" className="bg-amber-950 border-b border-amber-500/40 text-amber-200 px-4 py-2 text-xs font-bold text-center">
+          Modo Offline ativo: conexão com o banco Neon não configurada neste deploy. Gravação e sincronização de pedidos estão desativadas.
+        </div>
+      )}
       {error && <div role="alert" className="fixed top-0 inset-x-0 z-[2000] bg-red-950 text-white p-4 shadow-lg flex justify-between gap-4">
         <span>{error}</span><button type="button" onClick={() => setError(null)} aria-label="Fechar aviso">Fechar</button>
       </div>}

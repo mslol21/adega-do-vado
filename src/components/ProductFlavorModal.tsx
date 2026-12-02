@@ -6,6 +6,7 @@ import { useCart } from '../context/useCart';
 import { useStore } from '../context/useStore';
 import { getProductFlavors } from '../utils/flavors';
 import { getItemUnitPrice } from '../utils/price';
+import { IMAGE_PLACEHOLDER_SVG, handleImageError, sanitizeImageUrl } from '../utils/imageFallback';
 
 interface ProductFlavorModalProps {
   product: Product | null;
@@ -109,8 +110,9 @@ const ProductFlavorDialog: React.FC<ProductFlavorModalProps> = ({
             <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden flex-shrink-0 border bg-black/40 shadow-inner"
                  style={{ borderColor: `${theme.accent}20` }}>
               <img 
-                src={product.image} 
+                src={sanitizeImageUrl(product.image) || IMAGE_PLACEHOLDER_SVG} 
                 alt={product.name} 
+                onError={handleImageError}
                 className="w-full h-full object-cover"
               />
             </div>

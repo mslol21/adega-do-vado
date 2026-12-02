@@ -174,7 +174,7 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({ order, onClose }
       }, 700);
     } catch (err) {
       console.error('Erro ao salvar alterações do pedido:', err);
-      alert('Erro ao salvar pedido. Tente novamente.');
+      alert(err instanceof Error ? err.message : 'Erro ao salvar pedido. Tente novamente.');
     } finally {
       setLoading(false);
     }

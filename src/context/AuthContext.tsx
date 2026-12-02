@@ -32,16 +32,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode; storeId: string
 
   const loginOpEmployee = (role: string, pin: string, name?: string): boolean => {
     const cleanPin = pin.trim();
-    const customPin = localStorage.getItem(`op_pin_${role}_${storeId}`) || localStorage.getItem(`op_pin_${role}`);
+    if (!cleanPin) return false;
+    const customPin = (localStorage.getItem(`op_pin_${role}_${storeId}`) || localStorage.getItem(`op_pin_${role}`) || '').trim();
+    const envAdminPin = (import.meta.env.VITE_ADMIN_PASSWORD || '').trim();
 
-    let isValid: boolean;
-
+    let isValid = false;
     if (customPin) {
       isValid = cleanPin === customPin;
-    } else if (role === 'ADMIN') {
-      isValid = cleanPin === 'vado2025' || cleanPin === '2025' || cleanPin === 'admin';
-    } else {
-      isValid = cleanPin === '1234' || cleanPin.length >= 4;
+    } else if (role === 'ADMIN' && envAdminPin) {
+      isValid = cleanPin === envAdminPin;
     }
 
     if (isValid) {

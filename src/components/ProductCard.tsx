@@ -5,6 +5,7 @@ import { useCart } from '../context/useCart';
 import { useStore } from '../context/useStore';
 import { getProductFlavors } from '../utils/flavors';
 import { ProductFlavorModal } from './ProductFlavorModal';
+import { IMAGE_PLACEHOLDER_SVG, handleImageError, sanitizeImageUrl, sanitizeImageList } from '../utils/imageFallback';
 
 interface ProductCardProps {
   product: Product;
@@ -22,7 +23,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAdd, isProm
   const [imgIndex, setImgIndex] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   
-  const allImages = [product.image, ...(product.images || [])].filter(Boolean);
+  const safeMainImage = sanitizeImageUrl(product.image);
+  const allImages = [safeMainImage, ...sanitizeImageList(product.images)].filter(Boolean);
 
   const scrollToIndex = (index: number, e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -88,14 +90,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAdd, isProm
                 {allImages.map((img, i) => (
                   <div key={i} className="w-full h-full flex-shrink-0 snap-center relative">
                     <img
-                      src={img}
+                      src={img || IMAGE_PLACEHOLDER_SVG}
                       loading="lazy"
                       decoding="async"
                       alt={`${product.name} - ${i + 1}`}
                       className="w-full h-full object-cover"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 24 24" fill="none" stroke="%23555" stroke-width="1.5"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>';
-                      }}
+                      onError={handleImageError}
                     />
                   </div>
                 ))}
@@ -119,14 +119,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onAdd, isProm
             </>
           ) : (
             <img
-              src={product.image}
+              src={safeMainImage || IMAGE_PLACEHOLDER_SVG}
               loading="lazy"
               decoding="async"
               alt={product.name}
               className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 24 24" fill="none" stroke="%23555" stroke-width="1.5"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>';
-              }}
+              onError={handleImageError}
             />
           )}
           

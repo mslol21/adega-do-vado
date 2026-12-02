@@ -23,7 +23,8 @@ export async function catalogQuery<T>(query: (signal: AbortSignal) => PromiseLik
 
 export async function catalogPages<T>(
   query: (from: number, to: number, signal: AbortSignal) => PromiseLike<{ data: T[] | null; error: unknown }>,
-  pageSize = 25
+  pageSize = 25,
+  onPage?: (accumulatedRows: T[]) => void
 ) {
   const rows: T[] = [];
   for (let from = 0; ; from += pageSize) {
@@ -31,6 +32,9 @@ export async function catalogPages<T>(
     if (result.error) return { data: null, error: result.error };
     const page = result.data || [];
     rows.push(...page);
+    if (onPage && page.length > 0) {
+      onPage([...rows]);
+    }
     if (page.length < pageSize) return { data: rows, error: null };
   }
 }

@@ -46,8 +46,46 @@ interface RawDbGlobalOption {
 }
 
 const CACHE_VERSION = 'v2';
+const MAX_CACHED_INLINE_IMAGE_LEN = 32_000;
 const productsCacheKey = (storeId: string) => `vado_cached_products_${CACHE_VERSION}_${storeId}`;
 const categoriesCacheKey = (storeId: string) => `vado_cached_categories_${CACHE_VERSION}_${storeId}`;
+
+function mapRawProduct(p: RawDbProduct): Product {
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description ?? '',
+    image: sanitizeImageUrl(p.image),
+    images: sanitizeImageList(p.images),
+    category: p.category ?? undefined,
+    subcategory: p.subcategory ?? undefined,
+    barcode: p.barcode ?? undefined,
+    isCustomizable: p.is_customizable ?? false,
+    isActive: p.is_active ?? true,
+    flavors: p.available_colors ?? undefined,
+    hasNameOption: p.has_name_option ?? false,
+    namePrice: p.name_price !== null && p.name_price !== undefined ? parseFloat(String(p.name_price).replace(',', '.')) : undefined,
+    variations: p.variations || [],
+    customizationLists: p.customization_lists || [],
+    price: p.price !== null && p.price !== undefined ? parseFloat(String(p.price).replace(',', '.')) : 0,
+    wholesalePrice: p.wholesale_price !== null && p.wholesale_price !== undefined && p.wholesale_price !== '' ? parseFloat(String(p.wholesale_price).replace(',', '.')) : undefined,
+    wholesaleMinQuantity: p.wholesale_min_quantity !== null && p.wholesale_min_quantity !== undefined && p.wholesale_min_quantity !== '' ? parseInt(String(p.wholesale_min_quantity), 10) : undefined,
+    stockQuantity: p.stock_quantity !== null && p.stock_quantity !== undefined && p.stock_quantity !== '' ? parseInt(String(p.stock_quantity), 10) : 0,
+    promotionalPrice: p.promotional_price !== null && p.promotional_price !== undefined && p.promotional_price !== '' ? parseFloat(String(p.promotional_price).replace(',', '.')) : undefined,
+  };
+}
+
+/**
+ * Prepara lista de produtos para cache no localStorage sem estourar o limite de 5 MB:
+ * mantém 100% das URLs de storage e omite apenas strings Base64 gigantes (> 32 KB).
+ */
+function stripHeavyBase64ForCache(items: Product[]): Product[] {
+  return items.map(p => ({
+    ...p,
+    image: p.image && p.image.startsWith('data:') && p.image.length > MAX_CACHED_INLINE_IMAGE_LEN ? '' : p.image,
+    images: (p.images || []).filter(img => !(img.startsWith('data:') && img.length > MAX_CACHED_INLINE_IMAGE_LEN)),
+  }));
+}
 
 function sanitizeCachedProducts(items: Product[]): Product[] {
   return items.map(p => ({
@@ -122,7 +160,24 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
   const fetchData = useCallback(() => {
     if (isOfflineMode) return Promise.resolve();
     return Promise.all([
-      catalogPages<RawDbProduct>((from, to, signal) => supabase.from('products').select('*').eq('store_id', storeConfig.id).order('id').range(from, to).abortSignal(signal), 25),
+      catalogPages<RawDbProduct>(
+        (from, to, signal) => supabase.from('products').select('*').eq('store_id', storeConfig.id).order('id').range(from, to).abortSignal(signal),
+        25,
+        (partialRows) => {
+          const partialMapped = partialRows.map(mapRawProduct);
+          setProducts(prev => {
+            if (!prev.length) return partialMapped;
+            const incomingById = new Map(partialMapped.map(item => [item.id, item]));
+            const merged = prev.map(existing => incomingById.get(existing.id) ?? existing);
+            const existingIds = new Set(prev.map(item => item.id));
+            partialMapped.forEach(item => {
+              if (!existingIds.has(item.id)) merged.push(item);
+            });
+            return merged;
+          });
+          setProductsLoaded(true);
+        }
+      ),
       catalogQuery<ShopSettings>(signal => supabase.from('settings').select('*').eq('store_id', storeConfig.id).abortSignal(signal).maybeSingle()),
       catalogQuery<Category[]>(signal => supabase.from('categories').select('*').eq('store_id', storeConfig.id).order('name').abortSignal(signal)),
       catalogQuery<RawDbGlobalOption[]>(signal => supabase.from('global_options').select('*').order('name').abortSignal(signal)),
@@ -143,33 +198,12 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
 
       if (!productsError) {
         if (productsData && productsData.length > 0) {
-          const mappedProducts: Product[] = productsData.map(p => ({
-            id: p.id,
-            name: p.name,
-            description: p.description ?? '',
-            image: sanitizeImageUrl(p.image),
-            images: sanitizeImageList(p.images),
-            category: p.category ?? undefined,
-            subcategory: p.subcategory ?? undefined,
-            barcode: p.barcode ?? undefined,
-            isCustomizable: p.is_customizable ?? false,
-            isActive: p.is_active ?? true,
-            flavors: p.available_colors ?? undefined,
-            hasNameOption: p.has_name_option ?? false,
-            namePrice: p.name_price !== null && p.name_price !== undefined ? parseFloat(String(p.name_price).replace(',', '.')) : undefined,
-            variations: p.variations || [],
-            customizationLists: p.customization_lists || [],
-            price: p.price !== null && p.price !== undefined ? parseFloat(String(p.price).replace(',', '.')) : 0,
-            wholesalePrice: p.wholesale_price !== null && p.wholesale_price !== undefined && p.wholesale_price !== '' ? parseFloat(String(p.wholesale_price).replace(',', '.')) : undefined,
-            wholesaleMinQuantity: p.wholesale_min_quantity !== null && p.wholesale_min_quantity !== undefined && p.wholesale_min_quantity !== '' ? parseInt(String(p.wholesale_min_quantity), 10) : undefined,
-            stockQuantity: p.stock_quantity !== null && p.stock_quantity !== undefined && p.stock_quantity !== '' ? parseInt(String(p.stock_quantity), 10) : 0,
-            promotionalPrice: p.promotional_price !== null && p.promotional_price !== undefined && p.promotional_price !== '' ? parseFloat(String(p.promotional_price).replace(',', '.')) : undefined,
-          }));
+          const mappedProducts: Product[] = productsData.map(mapRawProduct);
           setProducts(mappedProducts);
           try {
-            localStorage.setItem(productsCacheKey(storeConfig.id), JSON.stringify(mappedProducts));
+            localStorage.setItem(productsCacheKey(storeConfig.id), JSON.stringify(stripHeavyBase64ForCache(mappedProducts)));
           } catch {
-            // Quota do localStorage pode estar cheia em imagens Base64 legadas; segue em memória
+            // Quota do localStorage indisponível; segue em memória
           }
         } else if (storeConfig.products && storeConfig.products.length > 0) {
           setProducts(sanitizeCachedProducts(storeConfig.products));

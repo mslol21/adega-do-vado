@@ -31,6 +31,7 @@ if (!fs.existsSync(STORAGE_DIR)) {
   STORAGE_DIR = 'c:\\Users\\massa\\Desktop\\Projetos\\tabacaria\\storage_recovered';
 }
 const DRY_RUN = process.argv.includes('--dry-run');
+const ONLY_B64 = process.argv.includes('--only-b64');
 
 const MIME_MAP = {
   '.jpg': 'image/jpeg',
@@ -59,6 +60,7 @@ async function syncStorage() {
     if (fs.existsSync(storePath)) {
       const files = fs.readdirSync(storePath);
       for (const file of files) {
+        if (ONLY_B64 && !file.startsWith('b64_')) continue;
         const fullPath = path.join(storePath, file);
         const stat = fs.statSync(fullPath);
         if (stat.isFile()) {

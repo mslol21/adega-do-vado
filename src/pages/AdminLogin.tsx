@@ -9,15 +9,25 @@ const STORES = [
 ];
 
 const ADMIN_PASSWORD = (import.meta.env.VITE_ADMIN_PASSWORD || '').trim();
+const DEFAULT_LOGIN_DOMAIN = 'adegadovado.com.br';
+
+/**
+ * Converte um username simples (ex: "admin") para o identificador de conta no Neon Auth
+ * (ex: "admin@adegadovado.com.br"). Se o operador já informar um e-mail completo, mantém como está.
+ */
+function resolveLoginEmail(rawInput: string): string {
+  const cleaned = rawInput.trim().toLowerCase();
+  if (!cleaned) return '';
+  if (cleaned.includes('@')) return cleaned;
+  return `${cleaned}@${DEFAULT_LOGIN_DOMAIN}`;
+}
 
 export const AdminLogin: React.FC = () => {
   const navigate = useNavigate();
   const [selectedStore, setSelectedStore] = useState<string | null>(null);
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [otpRequested, setOtpRequested] = useState(false);
-  const [otpCode, setOtpCode] = useState('');
   const [error, setError] = useState('');
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -35,9 +45,19 @@ export const AdminLogin: React.FC = () => {
       } else setError('Senha incorreta.');
       return;
     }
+
+    const loginEmail = resolveLoginEmail(username);
+    if (!loginEmail || !password) {
+      setError('Informe usuário e senha.');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email: loginEmail,
+        password,
+      });
       if (signInError) throw signInError;
       const userId = data.user?.id || data.session?.user?.id;
       if (!userId) throw new Error('Sessão não confirmada.');
@@ -51,49 +71,18 @@ export const AdminLogin: React.FC = () => {
       sessionStorage.setItem('admin_auth', 'true');
       navigate(STORES.find(s => s.id === selectedStore)?.path || '/admin/adega');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível autenticar. Verifique suas credenciais.');
+      const raw = err instanceof Error ? err.message : '';
+      const lower = raw.toLowerCase();
+      if (lower.includes('invalid') && (lower.includes('password') || lower.includes('credentials') || lower.includes('email'))) {
+        setError('Usuário ou senha incorretos.');
+      } else if (lower.includes('not verified') || lower.includes('verify')) {
+        setError('Esta conta ainda não teve o acesso liberado/verificado no Neon Auth.');
+      } else {
+        setError(raw || 'Não foi possível autenticar. Verifique suas credenciais.');
+      }
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const recoverAccess = async () => {
-    if (!email.trim() || !selectedStore || submitting) { setError('Informe seu e-mail e selecione a loja.'); return; }
-    setSubmitting(true);
-    setError('');
-    try {
-      const { error: otpError } = await supabase.auth.signInWithOtp({ email: email.trim() });
-      if (otpError) throw otpError;
-      setOtpRequested(true);
-      setError('Enviamos um código de acesso ao e-mail informado. Confira a caixa de entrada e o spam.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Falha ao solicitar código de acesso.');
-    } finally { setSubmitting(false); }
-  };
-
-  const confirmOtp = async () => {
-    if (!selectedStore || !otpCode.trim() || submitting) return;
-    setSubmitting(true);
-    setError('');
-    try {
-      const { data, error: otpError } = await supabase.auth.verifyOtp({
-        email: email.trim(), token: otpCode.trim(), type: 'email',
-      });
-      if (otpError) throw otpError;
-      const userId = data.user?.id || data.session?.user?.id;
-      if (!userId) throw new Error('Código não confirmou uma sessão válida.');
-      const { data: profile, error: profileError } = await supabase.from('profiles')
-        .select('role').eq('user_id', userId).eq('store_id', selectedStore).maybeSingle();
-      if (profileError) throw profileError;
-      if (profile?.role !== 'ADMIN') {
-        await supabase.auth.signOut();
-        throw new Error('Conta sem autorização para esta loja.');
-      }
-      sessionStorage.setItem('admin_auth','true');
-      navigate(STORES.find(store => store.id === selectedStore)?.path || '/admin/adega');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Código inválido ou expirado.');
-    } finally { setSubmitting(false); }
   };
 
   return (
@@ -106,7 +95,7 @@ export const AdminLogin: React.FC = () => {
             <Lock size={28} />
           </div>
           <h1 className="text-2xl font-serif font-bold" style={{ color: '#F2BC1B' }}>Painel Administrativo</h1>
-          <p className="text-sm mt-1" style={{ color: '#94A3B8' }}>Selecione a loja e entre com sua senha</p>
+          <p className="text-sm mt-1" style={{ color: '#94A3B8' }}>Selecione a loja e entre com seu usuário e senha</p>
         </div>
 
         {/* Store selector */}
@@ -125,32 +114,39 @@ export const AdminLogin: React.FC = () => {
           ))}
         </div>
 
-        {/* Password form */}
+        {/* Login form */}
         {selectedStore && (
           <form onSubmit={handleLogin} className="space-y-4 animate-fade-in">
-            {!isOfflineMode && <input type="email" autoComplete="username" required placeholder="E-mail do administrador" value={email}
-              onChange={e => { setEmail(e.target.value); setError(''); }}
+            {!isOfflineMode && (
+              <input
+                type="text"
+                autoComplete="username"
+                required
+                placeholder="Usuário (ex: admin)"
+                value={username}
+                onChange={e => { setUsername(e.target.value); setError(''); }}
+                autoFocus
+                className="w-full rounded-xl p-4 text-center outline-none text-sm font-medium"
+                style={{ background: '#1D2B3A', border: '1px solid #F2BC1B30', color: '#FFFFFF' }}
+              />
+            )}
+            <input
+              type="password"
+              autoComplete={!isOfflineMode ? 'current-password' : 'off'}
+              required
+              placeholder="Senha de acesso"
+              value={password}
+              onChange={e => { setPassword(e.target.value); setError(''); }}
+              autoFocus={isOfflineMode}
               className="w-full rounded-xl p-4 text-center outline-none text-sm font-medium"
-              style={{ background: '#1D2B3A', border: '1px solid #F2BC1B30', color: '#FFFFFF' }} />}
-            <input type="password" autoComplete={!isOfflineMode ? 'current-password' : 'off'} placeholder="Senha de acesso" value={password}
-              onChange={e => { setPassword(e.target.value); setError(''); }} autoFocus
-              className="w-full rounded-xl p-4 text-center outline-none text-sm font-medium"
-              style={{ background: '#1D2B3A', border: '1px solid #F2BC1B30', color: '#FFFFFF' }} />
+              style={{ background: '#1D2B3A', border: '1px solid #F2BC1B30', color: '#FFFFFF' }}
+            />
             {error && <p className="text-red-400 text-xs text-center">{error}</p>}
-            <button type="submit"
-              className="w-full py-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all hover:scale-105"
+            <button type="submit" disabled={submitting}
+              className="w-full py-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all hover:scale-105 disabled:opacity-60"
               style={{ background: 'linear-gradient(135deg, #F2BC1B, #FFD700)', color: '#0D151D' }}>
-              {submitting ? "Verificando..." : !isOfflineMode ? "Entrar com senha" : "Entrar no Painel"} <ArrowRight size={18} />
+              {submitting ? 'Verificando...' : 'Entrar no Painel'} <ArrowRight size={18} />
             </button>
-            {!isOfflineMode && <>
-              <button type="button" disabled={submitting} onClick={() => void recoverAccess()} className="text-xs text-[#F2BC1B] w-full text-center underline">Primeiro acesso: enviar código por e-mail</button>
-              {otpRequested && <div className="space-y-2">
-                <input type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="Código recebido no e-mail" value={otpCode} onChange={event => setOtpCode(event.target.value)}
-                  className="w-full rounded-xl p-3 bg-[#1D2B3A] text-white text-center border border-[#F2BC1B50]" />
-                <button type="button" disabled={submitting || !otpCode.trim()} onClick={() => void confirmOtp()}
-                  className="w-full rounded-xl p-3 bg-[#F2BC1B] text-black font-bold">Confirmar código e acessar</button>
-              </div>}
-            </>}
           </form>
         )}
       </div>

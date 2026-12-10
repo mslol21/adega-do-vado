@@ -1,12 +1,12 @@
-// Always use the current deployment's HTML and assets.
+// Always use the current deployment's HTML and assets without forcing disruptive reloads.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter(name => name.startsWith('adega-do-vado-')).map(name => caches.delete(name)));
+    await Promise.all(
+      names.filter(name => name.startsWith('adega-do-vado-')).map(name => caches.delete(name))
+    );
     await self.clients.claim();
-    const tabs = await self.clients.matchAll({ type: 'window' });
-    await Promise.all(tabs.map(tab => tab.navigate(tab.url).catch(() => {})));
   })());
 });
-// No HTML fallback for JavaScript requests, and no stale HTML shell cache.
+// No HTML fallback for JavaScript requests, no stale HTML shell cache, and no forced tab.navigate().

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Lock, Flame, GlassWater, ArrowRight } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Lock, Flame, GlassWater, ArrowRight, ArrowLeft } from 'lucide-react';
 import { supabase, isOfflineMode } from '../lib/supabase';
 
 const STORES = [
@@ -101,8 +101,8 @@ export const AdminLogin: React.FC = () => {
         {/* Store selector */}
         <div className="grid grid-cols-2 gap-3">
           {STORES.map(s => (
-            <button key={s.id} onClick={() => setSelectedStore(s.id)}
-              className="p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition-all"
+            <button key={s.id} type="button" onClick={() => setSelectedStore(s.id)}
+              className="p-4 rounded-2xl border-2 flex flex-col items-center gap-2 transition-colors"
               style={{
                 background: selectedStore === s.id ? `${s.color}20` : '#1D2B3A',
                 borderColor: selectedStore === s.id ? s.color : `${s.color}30`,
@@ -143,12 +143,22 @@ export const AdminLogin: React.FC = () => {
             />
             {error && <p className="text-red-400 text-xs text-center">{error}</p>}
             <button type="submit" disabled={submitting}
-              className="w-full py-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all hover:scale-105 disabled:opacity-60"
+              className="w-full py-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-transform hover:scale-[1.02] disabled:opacity-60"
               style={{ background: 'linear-gradient(135deg, #F2BC1B, #FFD700)', color: '#0D151D' }}>
               {submitting ? 'Verificando...' : 'Entrar no Painel'} <ArrowRight size={18} />
             </button>
           </form>
         )}
+
+        <div className="text-center pt-2">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-400 hover:text-[#F2BC1B] transition-colors"
+          >
+            <ArrowLeft size={14} />
+            Voltar aos Catálogos
+          </Link>
+        </div>
       </div>
     </div>
   );

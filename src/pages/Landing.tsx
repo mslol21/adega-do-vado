@@ -66,10 +66,18 @@ export const Landing: React.FC = () => {
 
       {/* Header */}
       <div
-        className="text-center mb-14 relative z-10 px-4 animate-slide-up"
+        className="text-center mb-14 relative z-10 px-4 animate-fade-in"
       >
         <div className="mb-6 flex justify-center">
-          <img src="/logo.png" alt="Adega do Vado Logo" className="h-32 md:h-40 w-auto drop-shadow-2xl" />
+          <img
+            src="/logo.png"
+            alt="Adega do Vado Logo"
+            width={160}
+            height={160}
+            fetchPriority="high"
+            decoding="async"
+            className="h-32 md:h-40 w-auto drop-shadow-2xl"
+          />
         </div>
         <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-white/10 bg-white/5 text-white/50 text-xs uppercase tracking-widest mb-6">
           <span>Adega do Vado</span>
@@ -94,26 +102,13 @@ export const Landing: React.FC = () => {
       {/* Store Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 max-w-5xl w-full px-4 md:px-8 relative z-10">
         {stores.map((store) => (
-          <div
-            key={store.id}
-            className="animate-slide-up"
-          >
+          <div key={store.id}>
             <Link
               to={store.path}
               id={`landing-${store.id}-btn`}
-              className="neon-card group block relative rounded-3xl overflow-hidden border transition-all duration-500"
+              className="neon-card landing-store-card group block relative rounded-3xl overflow-hidden border"
               style={{
                 borderColor: store.borderColor,
-                boxShadow: `0 0 0 0 ${store.shadowColor}`,
-              }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLAnchorElement).style.boxShadow =
-                  `0 20px 60px -10px ${store.shadowColor}, 0 0 0 1px ${store.borderColor}`;
-                (e.currentTarget as HTMLAnchorElement).style.transform = 'translateY(-6px)';
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLAnchorElement).style.boxShadow = `0 0 0 0 ${store.shadowColor}`;
-                (e.currentTarget as HTMLAnchorElement).style.transform = 'translateY(0)';
               }}
             >
               {/* Background image */}
@@ -121,7 +116,11 @@ export const Landing: React.FC = () => {
                 <img
                   src={store.bgImage}
                   alt={store.name}
-                  className="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110 opacity-60"
+                  width={960}
+                  height={960}
+                  fetchPriority="high"
+                  decoding="async"
+                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 opacity-60"
                 />
                 <div className="absolute inset-0" style={{ background: store.heroGradient }} />
               </div>
@@ -133,10 +132,9 @@ export const Landing: React.FC = () => {
                   <div
                     className="w-16 h-16 rounded-2xl flex items-center justify-center mb-6 border shadow-2xl"
                     style={{
-                      background: `rgba(0,0,0,0.6)`,
+                      background: 'rgba(0,0,0,0.75)',
                       borderColor: store.borderColor,
                       color: store.accentLight,
-                      backdropFilter: 'blur(8px)',
                     }}
                   >
                     {store.icon}
@@ -175,11 +173,11 @@ export const Landing: React.FC = () => {
                     {store.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border backdrop-blur-md"
+                        className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border"
                         style={{
                           borderColor: `${store.accentLight}40`,
                           color: '#fff',
-                          background: 'rgba(0,0,0,0.5)',
+                          background: 'rgba(0,0,0,0.68)',
                         }}
                       >
                         {tag}
@@ -189,7 +187,7 @@ export const Landing: React.FC = () => {
 
                   {/* CTA */}
                   <div
-                    className="neon-cta w-full flex items-center justify-between px-6 py-4 rounded-2xl font-bold text-black transition-all duration-300 group-hover:scale-[1.02]"
+                    className="neon-cta w-full flex items-center justify-between px-6 py-4 rounded-2xl font-bold text-black transition-transform duration-300 group-hover:scale-[1.02]"
                     style={{
                       background: store.ctaGradient,
                       boxShadow: `0 8px 24px -8px ${store.shadowColor}`,

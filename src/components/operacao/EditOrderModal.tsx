@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useOrders } from '../../context/useOrders';
 import { useData } from '../../context/useData';
 import type { Order, OrderItem, OrderStatus } from '../../types';
@@ -43,6 +43,13 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({ order, onClose }
   const [selectedFlavor, setSelectedFlavor] = useState<string>('');
   const [customNewPrice, setCustomNewPrice] = useState<number>(0);
   const [customNewQty, setCustomNewQty] = useState<number>(1);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
@@ -169,7 +176,8 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({ order, onClose }
       await updateOrder(order.id, updatedPayload);
 
       setSuccessMsg('Pedido atualizado com sucesso!');
-      setTimeout(() => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = setTimeout(() => {
         onClose();
       }, 700);
     } catch (err) {

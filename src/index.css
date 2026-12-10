@@ -20,17 +20,12 @@
   --color-smoke-light: #C4B9AB;
 
   --font-serif: "Cormorant Garamond", "Playfair Display", serif;
-  --font-display: "Bebas Neue", "Impact", sans-serif;
   --font-inter: "Inter", system-ui, sans-serif;
 
   --shadow-gold: 0 10px 30px -10px rgba(201, 150, 60, 0.35);
   --shadow-ember: 0 10px 30px -10px rgba(212, 98, 42, 0.4);
   --shadow-premium: 0 20px 60px -20px rgba(0, 0, 0, 0.8);
   --shadow-card: 0 4px 24px -6px rgba(0, 0, 0, 0.6);
-}
-
-* {
-  @apply transition-colors duration-300;
 }
 
 :root {
@@ -140,6 +135,29 @@ body {
 }
 
 /* ===================== Scrollbar ===================== */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.scrollbar-none::-webkit-scrollbar,
+.group\/slider ::-webkit-scrollbar {
+  display: none;
+}
+
+.product-card-contain {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
+.landing-store-card {
+  transition: transform 0.35s ease, box-shadow 0.35s ease, border-color 0.35s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .landing-store-card:hover {
+    transform: translateY(-6px);
+  }
+}
+
 ::-webkit-scrollbar {
   width: 6px;
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useData } from '../context/useData';
 import { useAuth } from '../context/useAuth';
@@ -56,6 +56,15 @@ export const AdminPanel: React.FC = () => {
     ENTREGA: localStorage.getItem(`op_pin_ENTREGA_${storeId}`) || localStorage.getItem('op_pin_ENTREGA') || '',
   });
   const [pinsSaved, setPinsSaved] = useState(false);
+  const pinsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pinsTimerRef.current) clearTimeout(pinsTimerRef.current);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    };
+  }, []);
 
   const savePins = (e: React.FormEvent) => {
     if (!isOfflineMode) { e.preventDefault(); return; }
@@ -65,7 +74,8 @@ export const AdminPanel: React.FC = () => {
       localStorage.setItem(`op_pin_${role}`, pin.trim());
     });
     setPinsSaved(true);
-    setTimeout(() => setPinsSaved(false), 2500);
+    if (pinsTimerRef.current) clearTimeout(pinsTimerRef.current);
+    pinsTimerRef.current = setTimeout(() => setPinsSaved(false), 2500);
   };
 
   useEffect(() => { setFormSettings(settings); }, [settings]);
@@ -181,7 +191,8 @@ export const AdminPanel: React.FC = () => {
     e.preventDefault();
     await updateSettings(formSettings);
     setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => setSaved(false), 2500);
   };
 
   /* ── sidebar items ── */

@@ -1,5 +1,5 @@
 import { DataContext } from './useData';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { Product, Category, GlobalOption, ShopSettings, Variation, CustomizationList } from '../types';
 import { supabase, isOfflineMode } from '../lib/supabase';
 import type { StoreConfig } from '../types/store';
@@ -45,10 +45,28 @@ interface RawDbGlobalOption {
   group?: string;
 }
 
+interface StoreMemoryCacheEntry {
+  fetchedAt: number;
+  products: Product[];
+  categories: Category[];
+  settings: ShopSettings | null;
+  globalOptions: GlobalOption[];
+}
+
 const CACHE_VERSION = 'v2';
 const MAX_CACHED_INLINE_IMAGE_LEN = 32_000;
+const MEMORY_CACHE_TTL_MS = 30_000;
+const CATALOG_PAGE_SIZE = 100;
 const productsCacheKey = (storeId: string) => `vado_cached_products_${CACHE_VERSION}_${storeId}`;
 const categoriesCacheKey = (storeId: string) => `vado_cached_categories_${CACHE_VERSION}_${storeId}`;
+
+// Cache curto em memória e deduplicação de requisições por loja durante a troca de rotas
+const storeMemoryCache = new Map<string, StoreMemoryCacheEntry>();
+const inFlightStoreFetches = new Map<string, Promise<void>>();
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError';
+}
 
 function mapRawProduct(p: RawDbProduct): Product {
   return {
@@ -103,6 +121,10 @@ function sanitizeCachedCategories(items: Category[]): Category[] {
 }
 
 function readInitialProducts(storeConfig: StoreConfig): Product[] {
+  const mem = storeMemoryCache.get(storeConfig.id);
+  if (mem && mem.products.length > 0) {
+    return mem.products;
+  }
   try {
     // Limpa cache v1 legado que pode conter URLs mortas do antigo Supabase Storage
     localStorage.removeItem(`vado_cached_products_${storeConfig.id}`);
@@ -120,6 +142,10 @@ function readInitialProducts(storeConfig: StoreConfig): Product[] {
 }
 
 function readInitialCategories(storeConfig: StoreConfig): Category[] {
+  const mem = storeMemoryCache.get(storeConfig.id);
+  if (mem && mem.categories.length > 0) {
+    return mem.categories;
+  }
   try {
     localStorage.removeItem(`vado_cached_categories_${storeConfig.id}`);
     const cached = localStorage.getItem(categoriesCacheKey(storeConfig.id));
@@ -135,11 +161,8 @@ function readInitialCategories(storeConfig: StoreConfig): Category[] {
   return sanitizeCachedCategories(storeConfig.categories || []);
 }
 
-export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfig }) => {
-  const [products, setProducts] = useState<Product[]>(() => readInitialProducts(storeConfig));
-  const [categories, setCategories] = useState<Category[]>(() => readInitialCategories(storeConfig));
-  const [globalOptions, setGlobalOptions] = useState<GlobalOption[]>([]);
-  const [settings, setSettings] = useState<ShopSettings>({
+function defaultSettingsFromConfig(storeConfig: StoreConfig): ShopSettings {
+  return {
     name: storeConfig.name,
     whatsapp: storeConfig.whatsapp,
     niche: storeConfig.niche,
@@ -149,21 +172,70 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
     storeCep: storeConfig.storeCep,
     deliveryFeePerKm: storeConfig.deliveryFeePerKm,
     deliveryBaseFee: storeConfig.deliveryBaseFee,
-  });
+  };
+}
+
+export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfig }) => {
+  const [products, setProducts] = useState<Product[]>(() => readInitialProducts(storeConfig));
+  const [categories, setCategories] = useState<Category[]>(() => readInitialCategories(storeConfig));
+  const [globalOptions, setGlobalOptions] = useState<GlobalOption[]>(() => storeMemoryCache.get(storeConfig.id)?.globalOptions ?? []);
+  const [settings, setSettings] = useState<ShopSettings>(() => storeMemoryCache.get(storeConfig.id)?.settings ?? defaultSettingsFromConfig(storeConfig));
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [productsLoaded, setProductsLoaded] = useState(() => {
-    if (isOfflineMode) return true;
-    return readInitialProducts(storeConfig).length > 0;
-  });
+  const [productsLoaded, setProductsLoaded] = useState(() => isOfflineMode || products.length > 0);
 
-  const fetchData = useCallback(() => {
+  const mountedRef = useRef(true);
+  const categoriesRef = useRef(categories);
+  const hasProductsRef = useRef(products.length > 0);
+  useEffect(() => { categoriesRef.current = categories; }, [categories]);
+  useEffect(() => { hasProductsRef.current = products.length > 0; }, [products]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const fetchData = useCallback((options?: { force?: boolean; signal?: AbortSignal }) => {
     if (isOfflineMode) return Promise.resolve();
-    return Promise.all([
+    const force = options?.force ?? false;
+    const signal = options?.signal;
+    const storeId = storeConfig.id;
+
+    // Reaproveita cache recente em memória ao alternar entre rotas da mesma loja
+    const cached = storeMemoryCache.get(storeId);
+    if (!force && cached && Date.now() - cached.fetchedAt < MEMORY_CACHE_TTL_MS) {
+      return Promise.resolve().then(() => {
+        if (!mountedRef.current || signal?.aborted) return;
+        if (cached.products.length > 0) setProducts(cached.products);
+        if (cached.categories.length > 0) setCategories(cached.categories);
+        if (cached.settings) setSettings(cached.settings);
+        setGlobalOptions(cached.globalOptions);
+        setProductsLoaded(true);
+        setLoading(false);
+      });
+    }
+
+    // Deduplica leituras simultâneas da mesma loja
+    if (!force && inFlightStoreFetches.has(storeId)) {
+      return inFlightStoreFetches.get(storeId)!.then(() => {
+        const fresh = storeMemoryCache.get(storeId);
+        if (fresh && mountedRef.current) {
+          if (fresh.products.length > 0) setProducts(fresh.products);
+          if (fresh.categories.length > 0) setCategories(fresh.categories);
+          if (fresh.settings) setSettings(fresh.settings);
+          setGlobalOptions(fresh.globalOptions);
+          setProductsLoaded(true);
+          setLoading(false);
+        }
+      });
+    }
+
+    const request = Promise.all([
       catalogPages<RawDbProduct>(
-        (from, to, signal) => supabase.from('products').select('*').eq('store_id', storeConfig.id).order('id').range(from, to).abortSignal(signal),
-        25,
+        (from, to, reqSignal) => supabase.from('products').select('*').eq('store_id', storeId).order('id').range(from, to).abortSignal(reqSignal),
+        CATALOG_PAGE_SIZE,
         (partialRows) => {
+          if (!mountedRef.current || signal?.aborted) return;
           const partialMapped = partialRows.map(mapRawProduct);
           setProducts(prev => {
             if (!prev.length) return partialMapped;
@@ -176,17 +248,21 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
             return merged;
           });
           setProductsLoaded(true);
-        }
+        },
+        signal
       ),
-      catalogQuery<ShopSettings>(signal => supabase.from('settings').select('*').eq('store_id', storeConfig.id).abortSignal(signal).maybeSingle()),
-      catalogQuery<Category[]>(signal => supabase.from('categories').select('*').eq('store_id', storeConfig.id).order('name').abortSignal(signal)),
-      catalogQuery<RawDbGlobalOption[]>(signal => supabase.from('global_options').select('*').order('name').abortSignal(signal)),
+      catalogQuery<ShopSettings>(reqSignal => supabase.from('settings').select('*').eq('store_id', storeId).abortSignal(reqSignal).maybeSingle(), 15000, signal),
+      catalogQuery<Category[]>(reqSignal => supabase.from('categories').select('*').eq('store_id', storeId).order('name').abortSignal(reqSignal), 15000, signal),
+      catalogQuery<RawDbGlobalOption[]>(reqSignal => supabase.from('global_options').select('*').order('name').abortSignal(reqSignal), 15000, signal),
     ]).then(([
       { data: productsData, error: productsError },
       { data: settingsData, error: settingsError },
       { data: catData, error: categoriesError },
       { data: optData, error: optionsError },
     ]) => {
+      if (!mountedRef.current || signal?.aborted) return;
+      if ([productsError, settingsError, categoriesError, optionsError].some(isAbortError)) return;
+
       const failures = [
         ['produtos', productsError], ['categorias', categoriesError],
         ['configurações', settingsError], ['opções', optionsError],
@@ -196,37 +272,44 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
         ? `Não foi possível atualizar: ${failures.map(([name]) => name).join(', ')}. Os dados anteriores, quando disponíveis, foram mantidos. Tente novamente.`
         : null);
 
+      let nextProducts: Product[] | null = null;
       if (!productsError) {
         if (productsData && productsData.length > 0) {
           const mappedProducts: Product[] = productsData.map(mapRawProduct);
+          nextProducts = mappedProducts;
           setProducts(mappedProducts);
           try {
-            localStorage.setItem(productsCacheKey(storeConfig.id), JSON.stringify(stripHeavyBase64ForCache(mappedProducts)));
+            localStorage.setItem(productsCacheKey(storeId), JSON.stringify(stripHeavyBase64ForCache(mappedProducts)));
           } catch {
             // Quota do localStorage indisponível; segue em memória
           }
         } else if (storeConfig.products && storeConfig.products.length > 0) {
-          setProducts(sanitizeCachedProducts(storeConfig.products));
+          nextProducts = sanitizeCachedProducts(storeConfig.products);
+          setProducts(nextProducts);
         }
         setProductsLoaded(true);
       }
 
       if (!settingsError && settingsData) setSettings(settingsData);
 
+      let nextCategories: Category[] | null = null;
       if (!categoriesError) {
         if (catData && catData.length > 0) {
           const sanitizedCats = sanitizeCachedCategories(catData);
+          nextCategories = sanitizedCats;
           setCategories(sanitizedCats);
           try {
-            localStorage.setItem(categoriesCacheKey(storeConfig.id), JSON.stringify(sanitizedCats));
+            localStorage.setItem(categoriesCacheKey(storeId), JSON.stringify(sanitizedCats));
           } catch {
             // Ignora falha de escrita em localStorage
           }
         } else if (storeConfig.categories && storeConfig.categories.length > 0) {
-          setCategories(sanitizeCachedCategories(storeConfig.categories));
+          nextCategories = sanitizeCachedCategories(storeConfig.categories);
+          setCategories(nextCategories);
         }
       }
 
+      let nextOptions: GlobalOption[] | null = null;
       if (!optionsError) {
         const mappedOptions: GlobalOption[] = (optData || []).map(o => ({
           id: o.id,
@@ -237,35 +320,59 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
           group: o.group,
           categoryIds: o.category_ids || [],
         }));
+        nextOptions = mappedOptions;
         setGlobalOptions(mappedOptions);
       }
+
+      if (failures.length === 0) {
+        const prevCache = storeMemoryCache.get(storeId);
+        storeMemoryCache.set(storeId, {
+          fetchedAt: Date.now(),
+          products: nextProducts ?? prevCache?.products ?? [],
+          categories: nextCategories ?? prevCache?.categories ?? [],
+          settings: (!settingsError && settingsData) ? settingsData : (prevCache?.settings ?? null),
+          globalOptions: nextOptions ?? prevCache?.globalOptions ?? [],
+        });
+      }
     }).catch(error => {
+      if (!mountedRef.current || signal?.aborted || isAbortError(error)) return;
       console.warn('⚠️ Erro ao consultar dados no Neon (ativando contingência local):', error);
       const fallbackProducts = sanitizeCachedProducts(storeConfig.products || []);
       const fallbackCategories = sanitizeCachedCategories(storeConfig.categories || []);
       setProducts(prev => (prev && prev.length > 0 ? prev : fallbackProducts));
       setCategories(prev => (prev && prev.length > 0 ? prev : fallbackCategories));
 
-      const hasAnyProduct = fallbackProducts.length > 0 || readInitialProducts(storeConfig).length > 0;
-      if (!hasAnyProduct) {
+      if (fallbackProducts.length === 0 && !hasProductsRef.current) {
         setLoadError('Não foi possível carregar os produtos. Verifique sua conexão.');
       }
-    }).finally(() => setLoading(false));
+    }).finally(() => {
+      inFlightStoreFetches.delete(storeId);
+      if (mountedRef.current) setLoading(false);
+    });
+
+    inFlightStoreFetches.set(storeId, request);
+    return request;
   }, [storeConfig]);
 
-  useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchData({ signal: controller.signal });
+    return () => {
+      controller.abort();
+    };
+  }, [fetchData]);
 
-  const addProduct = async (product: Omit<Product, 'id'>) => {
+  const addProduct = useCallback(async (product: Omit<Product, 'id'>) => {
     if (isOfflineMode) {
-      const newProduct = { ...product, id: Math.random().toString(36).substr(2, 9) } as Product;
-      setProducts([newProduct, ...products]);
+      const newProduct = { ...product, id: Math.random().toString(36).slice(2, 11) } as Product;
+      setProducts(prev => [newProduct, ...prev]);
       return;
     }
 
     // Garante existência da categoria no Neon para evitar violação de chave estrangeira (23503)
     if (product.category) {
       const cat =
-        categories.find(c => c.id === product.category) ||
+        categoriesRef.current.find(c => c.id === product.category) ||
         storeConfig.categories.find(c => c.id === product.category);
 
       if (cat) {
@@ -312,18 +419,19 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
       console.error('Erro detalhado do Neon (addProduct):', error);
       throw new Error(msg);
     }
-    await fetchData();
-  };
+    storeMemoryCache.delete(storeConfig.id);
+    await fetchData({ force: true });
+  }, [storeConfig, fetchData]);
 
-  const updateProduct = async (product: Product) => {
+  const updateProduct = useCallback(async (product: Product) => {
     if (isOfflineMode) {
-      setProducts(products.map(p => p.id === product.id ? product : p));
+      setProducts(prev => prev.map(p => p.id === product.id ? product : p));
       return;
     }
 
     if (product.category) {
       const cat =
-        categories.find(c => c.id === product.category) ||
+        categoriesRef.current.find(c => c.id === product.category) ||
         storeConfig.categories.find(c => c.id === product.category);
 
       if (cat) {
@@ -368,20 +476,22 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
       console.error('Erro detalhado do Neon (updateProduct):', error);
       throw new Error(msg);
     }
-    await fetchData();
-  };
+    storeMemoryCache.delete(storeConfig.id);
+    await fetchData({ force: true });
+  }, [storeConfig, fetchData]);
 
-  const deleteProduct = async (id: string) => {
+  const deleteProduct = useCallback(async (id: string) => {
     if (isOfflineMode) {
-      setProducts(products.filter(p => p.id !== id));
+      setProducts(prev => prev.filter(p => p.id !== id));
       return;
     }
     const { error } = await supabase.from('products').delete().eq('id', id);
     if (error) throw error;
-    await fetchData();
-  };
+    storeMemoryCache.delete(storeConfig.id);
+    await fetchData({ force: true });
+  }, [storeConfig.id, fetchData]);
 
-  const updateSettings = async (newSettings: ShopSettings) => {
+  const updateSettings = useCallback(async (newSettings: ShopSettings) => {
     if (isOfflineMode) {
       setSettings(newSettings);
       return;
@@ -390,8 +500,9 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
       .from('settings')
       .upsert({ store_id: storeConfig.id, ...newSettings });
     if (error) throw error;
+    storeMemoryCache.delete(storeConfig.id);
     setSettings(newSettings);
-  };
+  }, [storeConfig.id]);
 
   const fileToBase64 = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -402,7 +513,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
     });
   };
 
-  const uploadFile = async (file: File) => {
+  const uploadFile = useCallback(async (file: File) => {
     if (isOfflineMode) {
       return await fileToBase64(file);
     }
@@ -421,12 +532,12 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
     const result = await response.json() as { url?: string; error?: string };
     if (!response.ok || !result.url) throw new Error(result.error || 'Falha ao enviar a imagem ao Neon.');
     return result.url;
-  };
+  }, [storeConfig.id]);
 
-  const addCategory = async (category: Partial<Category>) => {
-    const newId = category.name?.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') || Math.random().toString(36).substr(2, 9);
+  const addCategory = useCallback(async (category: Partial<Category>) => {
+    const newId = category.name?.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') || Math.random().toString(36).slice(2, 11);
     if (isOfflineMode) {
-      setCategories([...categories, { id: newId, name: category.name || '', image: category.image || '', subcategories: category.subcategories || ['Todos'] }]);
+      setCategories(prev => [...prev, { id: newId, name: category.name || '', image: category.image || '', subcategories: category.subcategories || ['Todos'] }]);
       return;
     }
     const { data, error } = await supabase
@@ -444,12 +555,13 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
       console.error('Erro ao adicionar categoria:', error);
       throw new Error(msg);
     }
-    if (data) setCategories([...categories, data[0]]);
-  };
+    storeMemoryCache.delete(storeConfig.id);
+    if (data) setCategories(prev => [...prev, data[0]]);
+  }, [storeConfig.id]);
 
-  const updateCategory = async (category: Category) => {
+  const updateCategory = useCallback(async (category: Category) => {
     if (isOfflineMode) {
-      setCategories(categories.map(c => c.id === category.id ? category : c));
+      setCategories(prev => prev.map(c => c.id === category.id ? category : c));
       return;
     }
     const { error } = await supabase.from('categories').update({
@@ -458,73 +570,94 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
       subcategories: category.subcategories
     }).eq('id', category.id);
     if (error) console.error(error);
-    setCategories(categories.map(c => c.id === category.id ? category : c));
-  };
+    storeMemoryCache.delete(storeConfig.id);
+    setCategories(prev => prev.map(c => c.id === category.id ? category : c));
+  }, [storeConfig.id]);
 
-  const deleteCategory = async (id: string) => {
+  const deleteCategory = useCallback(async (id: string) => {
     if (isOfflineMode) {
-      setCategories(categories.filter(c => c.id !== id));
+      setCategories(prev => prev.filter(c => c.id !== id));
       return;
     }
     const { error } = await supabase.from('categories').delete().eq('id', id);
     if (error) console.error(error);
-    setCategories(categories.filter(c => c.id !== id));
-  };
+    storeMemoryCache.delete(storeConfig.id);
+    setCategories(prev => prev.filter(c => c.id !== id));
+  }, [storeConfig.id]);
 
-  const addGlobalOption = async (option: Partial<GlobalOption>) => {
+  const addGlobalOption = useCallback(async (option: Partial<GlobalOption>) => {
     if (isOfflineMode) {
-      setGlobalOptions([...globalOptions, { ...option, id: Math.random().toString(36).substr(2, 9) } as GlobalOption]);
+      setGlobalOptions(prev => [...prev, { ...option, id: Math.random().toString(36).slice(2, 11) } as GlobalOption]);
       return;
     }
     const { categoryIds, ...fields } = option;
     const dbOption = { ...fields, category_ids: categoryIds };
     const { data, error } = await supabase.from('global_options').insert([dbOption]).select();
     if (error) console.error(error);
+    storeMemoryCache.delete(storeConfig.id);
     if (data) {
       const mapped = { ...data[0], categoryIds: data[0].category_ids };
-      setGlobalOptions([...globalOptions, mapped]);
+      setGlobalOptions(prev => [...prev, mapped]);
     }
-  };
+  }, [storeConfig.id]);
 
-  const updateGlobalOption = async (option: GlobalOption) => {
+  const updateGlobalOption = useCallback(async (option: GlobalOption) => {
     if (isOfflineMode) {
-      setGlobalOptions(globalOptions.map(o => o.id === option.id ? option : o));
+      setGlobalOptions(prev => prev.map(o => o.id === option.id ? option : o));
       return;
     }
     const { categoryIds, ...fields } = option;
     const dbOption = { ...fields, category_ids: categoryIds };
     const { error } = await supabase.from('global_options').update(dbOption).eq('id', option.id);
     if (error) console.error(error);
-    setGlobalOptions(globalOptions.map(o => o.id === option.id ? option : o));
-  };
+    storeMemoryCache.delete(storeConfig.id);
+    setGlobalOptions(prev => prev.map(o => o.id === option.id ? option : o));
+  }, [storeConfig.id]);
 
-  const deleteGlobalOption = async (id: string) => {
+  const deleteGlobalOption = useCallback(async (id: string) => {
     if (isOfflineMode) {
-      setGlobalOptions(globalOptions.filter(o => o.id !== id));
+      setGlobalOptions(prev => prev.filter(o => o.id !== id));
       return;
     }
     const { error } = await supabase.from('global_options').delete().eq('id', id);
     if (error) console.error(error);
-    setGlobalOptions(globalOptions.filter(o => o.id !== id));
-  };
+    storeMemoryCache.delete(storeConfig.id);
+    setGlobalOptions(prev => prev.filter(o => o.id !== id));
+  }, [storeConfig.id]);
 
   const applyStockSnapshot = useCallback((stock: { id: string; stock_quantity: number }[]) => {
-    setProducts(prev => prev.map(p => {
-      const updated = stock.find(item => item.id === p.id);
-      return updated ? { ...p, stockQuantity: updated.stock_quantity } : p;
-    }));
-  }, []);
+    if (!stock.length) return;
+    const stockMap = new Map(stock.map(item => [item.id, item.stock_quantity]));
+    setProducts(prev => {
+      const next = prev.map(p => {
+        const updatedQty = stockMap.get(p.id);
+        return updatedQty !== undefined ? { ...p, stockQuantity: updatedQty } : p;
+      });
+      const cached = storeMemoryCache.get(storeConfig.id);
+      if (cached) {
+        cached.products = next;
+      }
+      return next;
+    });
+  }, [storeConfig.id]);
+
+  const contextValue = useMemo(() => ({
+    products, settings, loading, categories, globalOptions,
+    addProduct, updateProduct, deleteProduct, updateSettings, uploadFile,
+    addCategory, updateCategory, deleteCategory,
+    addGlobalOption, updateGlobalOption, deleteGlobalOption, applyStockSnapshot
+  }), [
+    products, settings, loading, categories, globalOptions,
+    addProduct, updateProduct, deleteProduct, updateSettings, uploadFile,
+    addCategory, updateCategory, deleteCategory,
+    addGlobalOption, updateGlobalOption, deleteGlobalOption, applyStockSnapshot
+  ]);
 
   return (
-    <DataContext.Provider value={{
-      products, settings, loading, categories, globalOptions,
-      addProduct, updateProduct, deleteProduct, updateSettings, uploadFile,
-      addCategory, updateCategory, deleteCategory,
-      addGlobalOption, updateGlobalOption, deleteGlobalOption, applyStockSnapshot
-    }}>
+    <DataContext.Provider value={contextValue}>
       {loadError && products.length === 0 && (
         <div role="alert" className="bg-red-950 text-white p-4">
-          {loadError} <button type="button" onClick={() => void fetchData()} className="underline">Tentar novamente</button>
+          {loadError} <button type="button" onClick={() => void fetchData({ force: true })} className="underline">Tentar novamente</button>
         </div>
       )}
       {!loading && !productsLoaded && products.length === 0 ? (

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback, useDeferredValue } from 'react';
 import { ProductCard } from './ProductCard';
 import { useData } from '../context/useData';
 import { useStore } from '../context/useStore';
@@ -11,73 +11,111 @@ interface ProductGridProps {
   onAddItem?: (name: string) => void;
 }
 
-const CategoryRow = ({ title, products, onAdd, onSeeMore, isPromo = false }: { title: string, products: Product[], onAdd?: (name: string) => void, onSeeMore?: () => void, isPromo?: boolean }) => {
+const CategoryRow = React.memo(({ title, products, onAdd, onSeeMore, isPromo = false }: {
+  title: string;
+  products: Product[];
+  onAdd?: (name: string) => void;
+  onSeeMore?: () => void;
+  isPromo?: boolean;
+}) => {
   const { theme } = useStore();
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const scroll = (dir: number) => {
+  const scroll = useCallback((dir: number) => {
     if (scrollRef.current) {
       scrollRef.current.scrollBy({ left: dir * 300, behavior: 'smooth' });
     }
-  };
+  }, []);
 
   if (products.length === 0) return null;
 
   return (
-    <div className="animate-slide-up mb-12 relative group">
+    <div className="mb-12 relative group">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 px-1">
         <div className="flex items-center gap-2">
           <span className="w-6 h-1 rounded-full" style={{ background: isPromo ? '#EF4444' : theme.accent }} />
           <h3 className="text-xl sm:text-2xl font-serif font-bold" style={{ color: isPromo ? '#fff' : theme.accent }}>{title}</h3>
         </div>
-        
+
         <div className="flex items-center gap-4 self-end sm:self-auto">
           {onSeeMore && (
-            <button onClick={onSeeMore} className="text-[10px] sm:text-xs font-bold uppercase tracking-widest flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition-all hover:bg-white/5" style={{ color: theme.accent, borderColor: `${theme.accent}30` }}>
+            <button
+              type="button"
+              onClick={onSeeMore}
+              className="text-[10px] sm:text-xs font-bold uppercase tracking-widest flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition-colors hover:bg-white/5"
+              style={{ color: theme.accent, borderColor: `${theme.accent}30` }}
+            >
               Ver Todos <ArrowRight size={14} />
             </button>
           )}
           <div className="hidden sm:flex gap-2">
-            <button onClick={() => scroll(-1)} className="p-2 rounded-full border transition-all hover:bg-white/10 active:scale-95" style={{ borderColor: `${theme.accent}30`, color: theme.accent }}>
+            <button
+              type="button"
+              aria-label={`Rolar ${title} para a esquerda`}
+              onClick={() => scroll(-1)}
+              className="p-2 rounded-full border transition-colors hover:bg-white/10 active:scale-95"
+              style={{ borderColor: `${theme.accent}30`, color: theme.accent }}
+            >
               <ChevronLeft size={16} />
             </button>
-            <button onClick={() => scroll(1)} className="p-2 rounded-full border transition-all hover:bg-white/10 active:scale-95" style={{ borderColor: `${theme.accent}30`, color: theme.accent }}>
+            <button
+              type="button"
+              aria-label={`Rolar ${title} para a direita`}
+              onClick={() => scroll(1)}
+              className="p-2 rounded-full border transition-colors hover:bg-white/10 active:scale-95"
+              style={{ borderColor: `${theme.accent}30`, color: theme.accent }}
+            >
               <ChevronRight size={16} />
             </button>
           </div>
         </div>
       </div>
 
-      <div ref={scrollRef} className="grid grid-flow-col auto-cols-[calc(50%-6px)] sm:auto-cols-[calc(33.333%-16px)] md:auto-cols-[calc(33.333%-21px)] lg:auto-cols-[calc(25%-24px)] gap-3 sm:gap-6 md:gap-8 overflow-x-auto pb-4 snap-x snap-mandatory" style={{ scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' }}>
+      <div
+        ref={scrollRef}
+        className="grid grid-flow-col auto-cols-[calc(50%-6px)] sm:auto-cols-[calc(33.333%-16px)] md:auto-cols-[calc(33.333%-21px)] lg:auto-cols-[calc(25%-24px)] gap-3 sm:gap-6 md:gap-8 overflow-x-auto pb-4 snap-x snap-mandatory scrollbar-none"
+      >
         {products.map(product => (
           <div key={product.id} className="snap-start relative h-full">
-            <ProductCard product={product} onAdd={() => onAdd?.(product.name)} isPromo={isPromo} />
+            <ProductCard product={product} onAdd={onAdd} isPromo={isPromo} />
           </div>
         ))}
       </div>
     </div>
   );
-};
+});
+CategoryRow.displayName = 'CategoryRow';
 
-export const ProductGrid: React.FC<ProductGridProps> = ({ searchQuery = '', onAddItem }) => {
+export const ProductGrid: React.FC<ProductGridProps> = React.memo(({ searchQuery = '', onAddItem }) => {
   const { products, categories } = useData();
   const { theme } = useStore();
 
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedSubcategory, setSelectedSubcategory] = useState('Todos');
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const activeCategory = categories.find(c => c.id === selectedCategory);
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
 
-  const promoProducts = useMemo(() => 
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const activeCategory = useMemo(
+    () => categories.find(c => c.id === selectedCategory),
+    [categories, selectedCategory]
+  );
+
+  const promoProducts = useMemo(() =>
     products.filter(p => p.promotionalPrice && p.promotionalPrice > 0 && p.isActive !== false),
   [products]);
 
   const filteredProducts = useMemo(() => {
-    const query = searchQuery.toLowerCase().trim();
-    
+    const query = deferredSearchQuery.toLowerCase().trim();
+
     return products.filter(p => {
       const active = p.isActive !== false;
-      
+
       // If there's a search query, search across everything
       if (query) {
         const nameMatch = p.name.toLowerCase().includes(query);
@@ -88,33 +126,33 @@ export const ProductGrid: React.FC<ProductGridProps> = ({ searchQuery = '', onAd
 
       // Normal navigation
       if (!selectedCategory) return active;
-      
+
       const catMatch = isCategoryMatch(p.category, selectedCategory, activeCategory?.name);
       const subMatch =
         selectedSubcategory === 'Todos' ||
         selectedSubcategory === 'Monte seu Kit' ||
         p.subcategory === selectedSubcategory;
-      
+
       return active && catMatch && subMatch;
     });
-  }, [products, selectedCategory, selectedSubcategory, searchQuery, activeCategory]);
+  }, [products, selectedCategory, selectedSubcategory, deferredSearchQuery, activeCategory]);
 
-  const handleSelectCategory = (id: string | null) => {
+  const handleSelectCategory = useCallback((id: string | null) => {
     setSelectedCategory(id);
     setSelectedSubcategory('Todos');
-    
-    // Smooth scroll to catalog section
-    setTimeout(() => {
+
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
       const el = document.getElementById('catalog');
       if (el) {
         const y = el.getBoundingClientRect().top + window.scrollY - 80;
         window.scrollTo({ top: y, behavior: 'smooth' });
       }
     }, 10);
-  };
+  }, []);
 
-  const isSearching = searchQuery.length > 0;
-  
+  const isSearching = deferredSearchQuery.trim().length > 0;
+
   // Se está na tela inicial sem busca, mostramos as fileiras. Caso contrário, mostramos a grade de resultados/categoria.
   const isHomeView = !isSearching && !selectedCategory;
 
@@ -144,21 +182,24 @@ export const ProductGrid: React.FC<ProductGridProps> = ({ searchQuery = '', onAd
 
         {/* ── Header ─────────────────────────────────── */}
         {!isHomeView && (
-          <div className="flex items-center justify-between mb-10 animate-fade-in">
+          <div className="flex items-center justify-between mb-10">
             <div>
               <h2 className="text-3xl md:text-4xl font-serif font-bold" style={{ color: theme.accent }}>
                 {isSearching ? 'Resultados da Busca' : (activeCategory?.name || 'Categoria')}
               </h2>
               <p className="mt-2 text-sm" style={{ color: theme.textMuted }}>
-                {isSearching 
-                  ? `${filteredProducts.length} produto${filteredProducts.length !== 1 ? 's' : ''} encontrado${filteredProducts.length !== 1 ? 's' : ''} para "${searchQuery}"`
+                {isSearching
+                  ? `${filteredProducts.length} produto${filteredProducts.length !== 1 ? 's' : ''} encontrado${filteredProducts.length !== 1 ? 's' : ''} para "${deferredSearchQuery}"`
                   : `${filteredProducts.length} itens disponíveis nesta categoria`}
               </p>
             </div>
             {selectedCategory && (
-              <button onClick={() => handleSelectCategory(null)}
-                className="text-[10px] md:text-xs font-black uppercase tracking-widest px-4 py-2 md:px-5 md:py-2.5 rounded-full border transition-all hover:bg-white/5"
-                style={{ color: theme.textMuted, borderColor: `${theme.accent}20` }}>
+              <button
+                type="button"
+                onClick={() => handleSelectCategory(null)}
+                className="text-[10px] md:text-xs font-black uppercase tracking-widest px-4 py-2 md:px-5 md:py-2.5 rounded-full border transition-colors hover:bg-white/5"
+                style={{ color: theme.textMuted, borderColor: `${theme.accent}20` }}
+              >
                 Voltar
               </button>
             )}
@@ -169,16 +210,16 @@ export const ProductGrid: React.FC<ProductGridProps> = ({ searchQuery = '', onAd
         {isHomeView && (
           <div className="space-y-4">
             {promoProducts.length > 0 && (
-              <CategoryRow 
-                title="Ofertas Especiais" 
-                products={promoProducts} 
-                onAdd={onAddItem} 
-                isPromo={true} 
+              <CategoryRow
+                title="Ofertas Especiais"
+                products={promoProducts}
+                onAdd={onAddItem}
+                isPromo={true}
               />
             )}
-            
+
             {categoryGroups.map(({ category, products: catProducts }) => (
-              <CategoryRow 
+              <CategoryRow
                 key={category.id}
                 title={category.name}
                 products={catProducts}
@@ -188,10 +229,10 @@ export const ProductGrid: React.FC<ProductGridProps> = ({ searchQuery = '', onAd
             ))}
 
             {otherProducts.length > 0 && (
-              <CategoryRow 
-                title="Mais Opções" 
-                products={otherProducts} 
-                onAdd={onAddItem} 
+              <CategoryRow
+                title="Mais Opções"
+                products={otherProducts}
+                onAdd={onAddItem}
               />
             )}
 
@@ -206,8 +247,8 @@ export const ProductGrid: React.FC<ProductGridProps> = ({ searchQuery = '', onAd
                 </div>
                 <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 md:gap-8">
                   {allActiveProducts.map(product => (
-                    <div key={product.id} className="animate-fade-in h-full">
-                      <ProductCard product={product} onAdd={() => onAddItem?.(product.name)} />
+                    <div key={product.id} className="h-full">
+                      <ProductCard product={product} onAdd={onAddItem} />
                     </div>
                   ))}
                 </div>
@@ -218,13 +259,16 @@ export const ProductGrid: React.FC<ProductGridProps> = ({ searchQuery = '', onAd
 
         {/* ── CATEGORY VIEW OR SEARCH RESULTS (GRID) ── */}
         {!isHomeView && (
-          <div className="animate-slide-up">
+          <div>
             {/* Subcategory pills - only if category is explicitly selected */}
             {selectedCategory && !isSearching && activeCategory?.subcategories && activeCategory.subcategories.length > 1 && (
               <div className="flex flex-wrap gap-2 mb-8">
                 {activeCategory.subcategories.map(sub => (
-                  <button key={sub} onClick={() => setSelectedSubcategory(sub)}
-                    className="px-4 py-2 rounded-full text-xs font-bold border transition-all"
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => setSelectedSubcategory(sub)}
+                    className="px-4 py-2 rounded-full text-xs font-bold border transition-colors"
                     style={selectedSubcategory === sub
                       ? { background: theme.gradientAccent, color: theme.bgPrimary, borderColor: 'transparent' }
                       : { background: 'transparent', color: theme.textMuted, borderColor: `${theme.accent}20` }
@@ -238,11 +282,11 @@ export const ProductGrid: React.FC<ProductGridProps> = ({ searchQuery = '', onAd
 
             {/* Products Grid */}
             <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-6 md:gap-8">
-                {filteredProducts.map(product => (
-                  <div key={product.id} className="animate-fade-in h-full">
-                    <ProductCard product={product} onAdd={() => onAddItem?.(product.name)} />
-                  </div>
-                ))}
+              {filteredProducts.map(product => (
+                <div key={product.id} className="h-full">
+                  <ProductCard product={product} onAdd={onAddItem} />
+                </div>
+              ))}
             </div>
 
             {filteredProducts.length === 0 && (
@@ -258,5 +302,6 @@ export const ProductGrid: React.FC<ProductGridProps> = ({ searchQuery = '', onAd
       </div>
     </section>
   );
-};
+});
+ProductGrid.displayName = 'ProductGrid';
 

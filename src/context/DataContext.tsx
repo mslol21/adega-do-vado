@@ -176,25 +176,19 @@ function defaultSettingsFromConfig(storeConfig: StoreConfig): ShopSettings {
 }
 
 export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfig }) => {
-  const initialSnapshotRef = useRef<{ products: Product[]; categories: Category[] } | null>(null);
-  if (!initialSnapshotRef.current) {
-    initialSnapshotRef.current = {
-      products: readInitialProducts(storeConfig),
-      categories: readInitialCategories(storeConfig),
-    };
-  }
-
-  const [products, setProducts] = useState<Product[]>(initialSnapshotRef.current.products);
-  const [categories, setCategories] = useState<Category[]>(initialSnapshotRef.current.categories);
+  const [products, setProducts] = useState<Product[]>(() => readInitialProducts(storeConfig));
+  const [categories, setCategories] = useState<Category[]>(() => readInitialCategories(storeConfig));
   const [globalOptions, setGlobalOptions] = useState<GlobalOption[]>(() => storeMemoryCache.get(storeConfig.id)?.globalOptions ?? []);
   const [settings, setSettings] = useState<ShopSettings>(() => storeMemoryCache.get(storeConfig.id)?.settings ?? defaultSettingsFromConfig(storeConfig));
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [productsLoaded, setProductsLoaded] = useState(() => isOfflineMode || initialSnapshotRef.current!.products.length > 0);
+  const [productsLoaded, setProductsLoaded] = useState(() => isOfflineMode || products.length > 0);
 
   const mountedRef = useRef(true);
   const categoriesRef = useRef(categories);
+  const hasProductsRef = useRef(products.length > 0);
   useEffect(() => { categoriesRef.current = categories; }, [categories]);
+  useEffect(() => { hasProductsRef.current = products.length > 0; }, [products]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -210,15 +204,15 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
     // Reaproveita cache recente em memória ao alternar entre rotas da mesma loja
     const cached = storeMemoryCache.get(storeId);
     if (!force && cached && Date.now() - cached.fetchedAt < MEMORY_CACHE_TTL_MS) {
-      if (mountedRef.current) {
+      return Promise.resolve().then(() => {
+        if (!mountedRef.current || signal?.aborted) return;
         if (cached.products.length > 0) setProducts(cached.products);
         if (cached.categories.length > 0) setCategories(cached.categories);
         if (cached.settings) setSettings(cached.settings);
         setGlobalOptions(cached.globalOptions);
         setProductsLoaded(true);
         setLoading(false);
-      }
-      return Promise.resolve();
+      });
     }
 
     // Deduplica leituras simultâneas da mesma loja
@@ -348,7 +342,7 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
       setProducts(prev => (prev && prev.length > 0 ? prev : fallbackProducts));
       setCategories(prev => (prev && prev.length > 0 ? prev : fallbackCategories));
 
-      if (fallbackProducts.length === 0 && initialSnapshotRef.current!.products.length === 0) {
+      if (fallbackProducts.length === 0 && !hasProductsRef.current) {
         setLoadError('Não foi possível carregar os produtos. Verifique sua conexão.');
       }
     }).finally(() => {

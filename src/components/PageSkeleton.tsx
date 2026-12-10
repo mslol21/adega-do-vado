@@ -26,8 +26,8 @@ export const CatalogSkeleton: React.FC = () => (
     className="min-h-screen"
     style={{ backgroundColor: '#080508' }}
   >
-    {/* Navbar placeholder */}
-    <div className="h-16 border-b border-[#C9963C]/15 bg-[#0D151D]/90 px-4">
+    {/* Navbar placeholder (matches fixed h-16 Navbar) */}
+    <div className="fixed top-0 left-0 right-0 z-40 h-16 border-b border-[#C9963C]/15 bg-[#0D151D]/90 px-4">
       <div className="max-w-7xl mx-auto h-full flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-white/10" />
@@ -41,9 +41,9 @@ export const CatalogSkeleton: React.FC = () => (
       </div>
     </div>
 
-    {/* Banner + grid placeholder */}
-    <div className="max-w-7xl mx-auto px-4 pt-8 pb-16 space-y-10">
-      <div className="h-52 rounded-3xl bg-white/5 border border-[#C9963C]/15" />
+    {/* Banner + grid placeholder (matches StoreView pt-20 + SocialProof min-h-[220px]) */}
+    <div className="max-w-7xl mx-auto px-4 pt-24 pb-16 space-y-12">
+      <div className="min-h-[220px] rounded-2xl sm:rounded-3xl bg-white/5 border border-[#C9963C]/15" />
 
       <div className="space-y-4">
         <div className="h-7 w-48 rounded-lg bg-white/10" />

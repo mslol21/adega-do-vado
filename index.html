@@ -40,14 +40,13 @@
     <meta name="apple-mobile-web-app-title" content="Adega do Vado" />
     <link rel="apple-touch-icon" href="/logo.png" />
 
-    <!-- Preconnect to Neon Auth, Data API, and Object Storage to cut TLS handshake latency -->
-    <link rel="preconnect" href="https://ep-orange-brook-bere8v1l.neonauth.c-9.us-east-2.aws.neon.tech" crossorigin />
+    <!-- Preconnect (max 4 origins, matching exact CORS mode used by fetch/img/fonts) -->
+    <link rel="preconnect" href="https://ep-orange-brook-bere8v1l.neonauth.c-9.us-east-2.aws.neon.tech" />
     <link rel="preconnect" href="https://ep-orange-brook-bere8v1l.apirest.c-9.us-east-2.aws.neon.tech" crossorigin />
-    <link rel="preconnect" href="https://br-weathered-wildflower-be1uwuyz.storage.c-9.us-east-2.aws.neon.tech" crossorigin />
+    <link rel="preconnect" href="https://br-weathered-wildflower-be1uwuyz.storage.c-9.us-east-2.aws.neon.tech" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
     <!-- Fonts (non-render-blocking so slow/offline font DNS never delays first paint) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="preload"
       as="style"

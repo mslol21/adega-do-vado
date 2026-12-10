@@ -3,7 +3,7 @@ import type { StoreConfig } from '../types/store';
 export const ADEGA_CONFIG: StoreConfig = {
   id: 'adega',
   name: 'Adega do Vado — Bebidas',
-  logo: '/logo.png',
+  logo: '/logo.webp',
   slogan: 'Atacado e Varejo de Bebidas em Sorocaba',
   whatsapp: '5515988320793',
   niche: 'Bebidas Geladas, Combos, Gelo e Essências',
@@ -21,7 +21,7 @@ export const ADEGA_CONFIG: StoreConfig = {
     cta: 'Ver Catálogo',
     ctaSecondary: 'Chamar no Zap',
     heroAlt: 'Adega do Vado — Vinhos & Bebidas',
-    image: '/adega_hero.png',
+    image: '/adega_hero.webp',
     floatingBadgeTitle: '15+ Anos',
     floatingBadgeSub: 'De Tradição em Sorocaba',
   },

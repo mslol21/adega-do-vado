@@ -23,7 +23,7 @@ const stores = [
     ctaGradient: 'linear-gradient(135deg, #F2BC1B 0%, #FFD700 100%)',
     shadowColor: 'rgba(242,188,27,0.3)',
     heroGradient: 'linear-gradient(to bottom, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0.95) 100%)',
-    bgImage: '/tabacaria_hero.png',
+    bgImage: '/tabacaria_hero.webp',
   },
   {
     id: 'adega',
@@ -45,7 +45,7 @@ const stores = [
     ctaGradient: 'linear-gradient(135deg, #F2BC1B 0%, #FFD700 100%)',
     shadowColor: 'rgba(242,188,27,0.35)',
     heroGradient: 'linear-gradient(to bottom, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0.95) 100%)',
-    bgImage: '/adega_hero.png',
+    bgImage: '/adega_hero.webp',
   },
 ];
 
@@ -70,7 +70,7 @@ export const Landing: React.FC = () => {
       >
         <div className="mb-6 flex justify-center">
           <img
-            src="/logo.png"
+            src="/logo.webp"
             alt="Adega do Vado Logo"
             width={160}
             height={160}

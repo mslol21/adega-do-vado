@@ -5,7 +5,7 @@ export const SocialProof: React.FC = React.memo(() => {
   const store = useStore();
   const { theme, name, logo, id, hero } = store;
 
-  const bgImage = hero?.image || (id === 'adega' ? '/adega_hero.png' : '/tabacaria_hero.png');
+  const bgImage = hero?.image || (id === 'adega' ? '/adega_hero.webp' : '/tabacaria_hero.webp');
 
   return (
     <section className="px-4 pb-8 pt-4">
@@ -40,7 +40,7 @@ export const SocialProof: React.FC = React.memo(() => {
           {/* Content */}
           <div className="relative z-10 flex flex-col md:flex-row items-center text-center md:text-left gap-6 md:gap-8 max-w-3xl">
             <img
-              src={logo || '/logo.png'}
+              src={logo || '/logo.webp'}
               alt={name}
               width={128}
               height={128}

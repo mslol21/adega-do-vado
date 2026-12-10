@@ -21,6 +21,7 @@ dist-ssr/
 
 # Storage local data
 storage_recovered/
+storage_optimized/
 
 # Environment variables
 .env

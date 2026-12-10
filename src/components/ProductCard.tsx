@@ -24,6 +24,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, on
   const [isFlavorModalOpen, setIsFlavorModalOpen] = useState(false);
 
   const [imgIndex, setImgIndex] = useState(0);
+  const [sliderInteracted, setSliderInteracted] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const safeMainImage = useMemo(() => sanitizeImageUrl(product.image), [product.image]);
@@ -34,6 +35,8 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, on
 
   const scrollToIndex = useCallback((index: number, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    setSliderInteracted(true);
+    setImgIndex(index);
     if (scrollRef.current) {
       scrollRef.current.scrollTo({ left: index * scrollRef.current.offsetWidth, behavior: 'smooth' });
     }
@@ -89,37 +92,51 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ product, on
               <div
                 ref={scrollRef}
                 className="flex w-full h-full overflow-x-auto snap-x snap-mandatory scrollbar-none"
+                onPointerEnter={() => setSliderInteracted(true)}
+                onTouchStart={() => setSliderInteracted(true)}
                 onScroll={(e) => {
+                  if (!sliderInteracted) setSliderInteracted(true);
                   const scrollLeft = (e.target as HTMLDivElement).scrollLeft;
                   const width = (e.target as HTMLDivElement).offsetWidth;
                   if (width > 0) setImgIndex(Math.round(scrollLeft / width));
                 }}
               >
-                {allImages.map((img, i) => (
-                  <div key={i} className="w-full h-full flex-shrink-0 snap-center relative">
-                    <img
-                      src={img || IMAGE_PLACEHOLDER_SVG}
-                      width={400}
-                      height={400}
-                      loading="lazy"
-                      decoding="async"
-                      alt={`${product.name} - ${i + 1}`}
-                      className="w-full h-full object-cover"
-                      onError={handleImageError}
-                    />
-                  </div>
-                ))}
+                {allImages.map((img, i) => {
+                  const shouldLoad = i === 0 || sliderInteracted || Math.abs(i - imgIndex) <= 1 && sliderInteracted;
+                  return (
+                    <div key={i} className="w-full h-full flex-shrink-0 snap-center relative">
+                      {shouldLoad ? (
+                        <img
+                          src={img || IMAGE_PLACEHOLDER_SVG}
+                          width={400}
+                          height={400}
+                          loading="lazy"
+                          decoding="async"
+                          alt={`${product.name} - ${i + 1}`}
+                          className="w-full h-full object-cover"
+                          onError={handleImageError}
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-black/20" aria-hidden="true" />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               {/* Dots */}
-              <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1.5 z-10">
+              <div className="absolute bottom-1 left-0 right-0 flex justify-center gap-0.5 z-10">
                 {allImages.map((_, i) => (
                   <button
                     key={i}
                     type="button"
                     aria-label={`Ver imagem ${i + 1}`}
                     onClick={(e) => scrollToIndex(i, e)}
-                    className={`w-1.5 h-1.5 rounded-full cursor-pointer transition-transform ${i === imgIndex ? 'bg-white scale-125' : 'bg-white/50'}`}
-                  />
+                    className="p-2 flex items-center justify-center cursor-pointer"
+                  >
+                    <span
+                      className={`block w-2 h-2 rounded-full transition-transform ${i === imgIndex ? 'bg-white scale-125' : 'bg-white/60'}`}
+                    />
+                  </button>
                 ))}
               </div>
               {/* Arrows (Desktop hover only) */}

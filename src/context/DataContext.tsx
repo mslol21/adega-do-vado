@@ -513,15 +513,53 @@ export const DataProvider: React.FC<DataProviderProps> = ({ children, storeConfi
     });
   };
 
-  const uploadFile = useCallback(async (file: File) => {
-    if (isOfflineMode) {
-      return await fileToBase64(file);
+  /**
+   * Redimensiona e comprime imagens grandes no navegador (máx. 800px WebP) antes do upload,
+   * evitando envio de fotos 4K (3–5 MB) para cards exibidos em 320–400px.
+   */
+  const optimizeImageBeforeUpload = async (file: File): Promise<File> => {
+    if (!file.type.startsWith('image/') || file.size <= 90 * 1024) return file;
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = objectUrl;
+      });
+      const maxDim = 800;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+      const height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return file;
+      ctx.drawImage(img, 0, 0, width, height);
+      const blob = await new Promise<Blob | null>(resolve =>
+        canvas.toBlob(resolve, 'image/webp', 0.82)
+      );
+      if (!blob || blob.size === 0 || blob.size >= file.size) return file;
+      const baseName = file.name.replace(/\.[^.]+$/, '') || 'product';
+      return new File([blob], `${baseName}.webp`, { type: 'image/webp' });
+    } catch {
+      return file;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
     }
-    if (file.size > 3 * 1024 * 1024) throw new Error('A imagem precisa ter no máximo 3 MB.');
+  };
+
+  const uploadFile = useCallback(async (file: File) => {
+    const preparedFile = await optimizeImageBeforeUpload(file);
+    if (isOfflineMode) {
+      return await fileToBase64(preparedFile);
+    }
+    if (preparedFile.size > 3 * 1024 * 1024) throw new Error('A imagem precisa ter no máximo 3 MB.');
     const { data: { session }, error: authError } = await supabase.auth.getSession();
     if (authError || !session?.access_token) throw new Error('Faça login como administrador para enviar imagens.');
     const form = new FormData();
-    form.append('file', file);
+    form.append('file', preparedFile);
     form.append('storeId', storeConfig.id);
     const response = await fetch('/api/upload', {
       method: 'POST',

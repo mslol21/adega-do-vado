@@ -3,7 +3,7 @@ import type { StoreConfig } from '../types/store';
 export const TABACARIA_CONFIG: StoreConfig = {
   id: 'tabacaria',
   name: 'Henri Imports Tabaca',
-  logo: '/logo_tabacaria.png',
+  logo: '/logo_tabacaria.webp',
   slogan: 'Vapes, Narguilés & Acessórios Premium',
   whatsapp: '5515996955018',
   niche: 'Vapes, Narguilés, Sedas e Acessórios Importados em Sorocaba',
@@ -21,7 +21,7 @@ export const TABACARIA_CONFIG: StoreConfig = {
     cta: 'Ver Produtos',
     ctaSecondary: 'Falar no Zap',
     heroAlt: 'Henri Imports Tabacaria — Vapes e Narguilés',
-    image: '/tabacaria_hero.png?v=3',
+    image: '/tabacaria_hero.webp',
     floatingBadgeTitle: 'Importados',
     floatingBadgeSub: 'Qualidade Garantida',
   },

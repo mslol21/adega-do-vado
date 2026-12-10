@@ -73,15 +73,15 @@ export const StoreView: React.FC = () => {
                   {(settings?.name || 'TC').split(' ').map(n => n?.[0] || '').join('').slice(0, 2)}
                 </div>
                 <div className="flex flex-col">
-                  <span className="font-serif font-bold text-lg leading-none uppercase tracking-wider" style={{ color: '#C9963C' }}>
+                  <span className="font-serif font-bold text-lg leading-none uppercase tracking-wider" style={{ color: '#F2BC1B' }}>
                     {settings.name}
                   </span>
-                  <span className="text-[8px] uppercase tracking-[0.2em] font-medium" style={{ color: 'rgba(201,150,60,0.5)' }}>
+                  <span className="text-[10px] uppercase tracking-[0.18em] font-medium mt-0.5" style={{ color: '#D4A853' }}>
                     {settings.slogan}
                   </span>
                 </div>
               </div>
-              <p className="mb-8 max-w-md text-sm" style={{ color: '#9B8E7D' }}>
+              <p className="mb-8 max-w-md text-sm" style={{ color: '#C4B9AB' }}>
                 {settings.niche}. Produtos autênticos para apreciadores exigentes.
               </p>
               <div className="flex gap-4">
@@ -90,16 +90,16 @@ export const StoreView: React.FC = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Instagram"
-                  className="w-10 h-10 rounded-full flex items-center justify-center border transition-colors hover:bg-white/5"
-                  style={{ borderColor: 'rgba(201,150,60,0.2)', color: '#C9963C' }}
+                  className="w-11 h-11 rounded-full flex items-center justify-center border transition-colors hover:bg-white/5"
+                  style={{ borderColor: 'rgba(201,150,60,0.35)', color: '#F2BC1B' }}
                 >
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>
                 </a>
                 <Link
                   to="/admin"
                   aria-label="Acesso Administrativo"
-                  className="w-10 h-10 rounded-full flex items-center justify-center border transition-colors hover:bg-white/5"
-                  style={{ borderColor: 'rgba(201,150,60,0.2)', color: '#C9963C' }}
+                  className="w-11 h-11 rounded-full flex items-center justify-center border transition-colors hover:bg-white/5"
+                  style={{ borderColor: 'rgba(201,150,60,0.35)', color: '#F2BC1B' }}
                   title="Administrador"
                 >
                   <Lock size={16} />
@@ -108,43 +108,43 @@ export const StoreView: React.FC = () => {
             </div>
 
             <div>
-              <h4 className="font-serif font-bold mb-6 uppercase text-xs tracking-widest" style={{ color: 'rgba(201,150,60,0.4)' }}>Contato</h4>
-              <ul className="space-y-4 text-sm" style={{ color: '#9B8E7D' }}>
+              <h4 className="font-serif font-bold mb-6 uppercase text-xs tracking-widest" style={{ color: '#E0B45A' }}>Contato</h4>
+              <ul className="space-y-4 text-sm" style={{ color: '#C4B9AB' }}>
                 <li className="flex items-center gap-3">
-                  <Phone size={16} style={{ color: '#C9963C' }} />
+                  <Phone size={16} style={{ color: '#F2BC1B' }} />
                   <span>{settings.whatsapp}</span>
                 </li>
                 <li className="flex items-start gap-3">
-                  <MapPin size={16} className="flex-shrink-0" style={{ color: '#C9963C' }} />
+                  <MapPin size={16} className="flex-shrink-0" style={{ color: '#F2BC1B' }} />
                   <span>Enviamos para todo o Brasil com rastreamento</span>
                 </li>
               </ul>
             </div>
 
             <div>
-              <h4 className="font-serif font-bold mb-6 uppercase text-xs tracking-widest" style={{ color: 'rgba(201,150,60,0.4)' }}>Horários</h4>
-              <ul className="space-y-4 text-sm" style={{ color: '#9B8E7D' }}>
+              <h4 className="font-serif font-bold mb-6 uppercase text-xs tracking-widest" style={{ color: '#E0B45A' }}>Horários</h4>
+              <ul className="space-y-4 text-sm" style={{ color: '#C4B9AB' }}>
                 <li className="flex justify-between">
                   <span>Seg - Sex:</span>
-                  <span className="font-medium" style={{ color: '#C9963C' }}>09h às 18h</span>
+                  <span className="font-medium" style={{ color: '#F2BC1B' }}>09h às 18h</span>
                 </li>
-                <li className="flex justify-between" style={{ color: 'rgba(155,142,125,0.5)' }}>
+                <li className="flex justify-between" style={{ color: '#B8ACA0' }}>
                   <span>Sábado:</span><span>Fechado</span>
                 </li>
-                <li className="flex justify-between" style={{ color: 'rgba(155,142,125,0.5)' }}>
+                <li className="flex justify-between" style={{ color: '#B8ACA0' }}>
                   <span>Domingo:</span><span>Fechado</span>
                 </li>
               </ul>
             </div>
           </div>
 
-          <div className="pt-12 border-t flex flex-col md:flex-row justify-between items-center gap-6" style={{ borderColor: 'rgba(201,150,60,0.1)' }}>
-            <p className="text-sm" style={{ color: 'rgba(155,142,125,0.4)' }}>
+          <div className="pt-12 border-t flex flex-col md:flex-row justify-between items-center gap-6" style={{ borderColor: 'rgba(201,150,60,0.15)' }}>
+            <p className="text-sm" style={{ color: '#B8ACA0' }}>
               © {new Date().getFullYear()} {settings.name}. Todos os direitos reservados.
             </p>
-            <div className="flex gap-6 text-sm" style={{ color: 'rgba(155,142,125,0.4)' }}>
-              <Link to="/" className="hover:text-white transition-colors">Início</Link>
-              <Link to="/admin" className="hover:text-white transition-colors">Área Administrativa</Link>
+            <div className="flex gap-6 text-sm" style={{ color: '#C4B9AB' }}>
+              <Link to="/" className="py-2 px-1 hover:text-white transition-colors">Início</Link>
+              <Link to="/admin" className="py-2 px-1 hover:text-white transition-colors">Área Administrativa</Link>
             </div>
           </div>
         </div>

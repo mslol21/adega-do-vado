@@ -22,12 +22,16 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Busca no diretório pai do script ou no diretório atual
-let STORAGE_DIR = path.resolve(__dirname, '..', 'storage_recovered');
-if (!fs.existsSync(STORAGE_DIR)) {
+// Permite escolher um diretório customizado com --dir <pasta> (ex: --dir storage_optimized)
+const dirArgIdx = process.argv.indexOf('--dir');
+const customDir = dirArgIdx !== -1 && process.argv[dirArgIdx + 1] ? process.argv[dirArgIdx + 1] : null;
+
+// Busca no diretório informado, no diretório pai do script ou no diretório atual
+let STORAGE_DIR = customDir ? path.resolve(customDir) : path.resolve(__dirname, '..', 'storage_recovered');
+if (!customDir && !fs.existsSync(STORAGE_DIR)) {
   STORAGE_DIR = path.resolve('storage_recovered');
 }
-if (!fs.existsSync(STORAGE_DIR)) {
+if (!customDir && !fs.existsSync(STORAGE_DIR)) {
   STORAGE_DIR = 'c:\\Users\\massa\\Desktop\\Projetos\\tabacaria\\storage_recovered';
 }
 const DRY_RUN = process.argv.includes('--dry-run');

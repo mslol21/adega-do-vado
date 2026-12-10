@@ -22,9 +22,13 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const getArg = (flag) => {
+  const idx = process.argv.indexOf(flag);
+  return idx !== -1 && process.argv[idx + 1] ? process.argv[idx + 1] : null;
+};
+
 // Permite escolher um diretório customizado com --dir <pasta> (ex: --dir storage_optimized)
-const dirArgIdx = process.argv.indexOf('--dir');
-const customDir = dirArgIdx !== -1 && process.argv[dirArgIdx + 1] ? process.argv[dirArgIdx + 1] : null;
+const customDir = getArg('--dir');
 
 // Busca no diretório informado, no diretório pai do script ou no diretório atual
 let STORAGE_DIR = customDir ? path.resolve(customDir) : path.resolve(__dirname, '..', 'storage_recovered');
@@ -88,10 +92,15 @@ async function syncStorage() {
   console.log(`   - Tabacaria:          ${allFiles.filter(f => f.store === 'tabacaria').length}`);
   console.log(`   - Tamanho consolidado: ${(totalBytes / 1024 / 1024).toFixed(2)} MB\n`);
 
-  const projectId = process.env.NEON_STORAGE_PROJECT_ID;
-  const branchId = process.env.NEON_STORAGE_BRANCH_ID;
-  const token = process.env.NEON_STORAGE_API_TOKEN;
-  const publicBase = process.env.NEON_STORAGE_PUBLIC_BASE;
+  const projectId = (getArg('--project') || process.env.NEON_STORAGE_PROJECT_ID || '').trim();
+  const branchId = (getArg('--branch') || process.env.NEON_STORAGE_BRANCH_ID || '').trim();
+  const token = (getArg('--token') || process.env.NEON_STORAGE_API_TOKEN || '').trim();
+  const publicBase = (getArg('--public-base') || process.env.NEON_STORAGE_PUBLIC_BASE || '').trim();
+
+  if (token && (token.includes('COLE_SUA_CHAVE') || token.includes('sua_chave'))) {
+    console.error('[ERRO] Substitua o placeholder pela sua chave real do Neon (começa com napi_).');
+    process.exit(1);
+  }
 
   const isConfigured = projectId && branchId && token && publicBase;
 
@@ -137,7 +146,14 @@ async function syncStorage() {
       });
 
       if (!signedRes.ok) {
-        throw new Error(`Presign falhou: HTTP ${signedRes.status}`);
+        const bodyText = await signedRes.text().catch(() => '');
+        const detail = bodyText ? ` — ${bodyText.slice(0, 200)}` : '';
+        if (signedRes.status === 401 || signedRes.status === 403) {
+          console.error(`\n   [ERRO DE AUTENTICAÇÃO] HTTP ${signedRes.status}${detail}`);
+          console.error('   Gere ou copie uma API Key válida no Neon Console (Account Settings -> API Keys) e tente novamente.');
+          process.exit(1);
+        }
+        throw new Error(`Presign falhou: HTTP ${signedRes.status}${detail}`);
       }
 
       const { url: uploadUrl, headers: signedHeaders } = await signedRes.json();

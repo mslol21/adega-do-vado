@@ -1,37 +1,46 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { NavLink } from 'react-router-dom';
-import { 
-  LayoutDashboard, 
-  ShoppingCart, 
-  Inbox, 
-  ChefHat, 
-  PackageSearch, 
-  CheckCircle, 
-  Bike 
+import {
+  LayoutDashboard,
+  ShoppingCart,
+  Inbox,
+  ChefHat,
+  PackageSearch,
+  CheckCircle,
+  Bike
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
 import { useOrders } from '../../context/useOrders';
 
-export const Sidebar: React.FC = () => {
+export const Sidebar: React.FC = React.memo(() => {
   const { profile, activeRole, setActiveRole, opEmployee, logoutOpEmployee } = useAuth();
   const { orders } = useOrders();
 
-  const newOrdersCount = orders.filter(o => o.status === 'NOVO').length;
-  const receivingCount = orders.filter(o => o.status === 'RECEBIDO').length;
-  const preparingCount = orders.filter(o => o.status === 'EM_PREPARACAO').length;
-  const separatingCount = orders.filter(o => o.status === 'EM_SEPARACAO').length;
-  const readyCount = orders.filter(o => o.status === 'PRONTO' || o.status === 'SEPARADO').length;
-  const deliveryCount = orders.filter(o => o.status === 'EM_ENTREGA').length;
+  const counts = useMemo(() => {
+    let novo = 0, received = 0, preparing = 0, separating = 0, ready = 0, delivery = 0;
+    for (const o of orders) {
+      switch (o.status) {
+        case 'NOVO': novo++; break;
+        case 'RECEBIDO': received++; break;
+        case 'EM_PREPARACAO': preparing++; break;
+        case 'EM_SEPARACAO': separating++; break;
+        case 'PRONTO':
+        case 'SEPARADO': ready++; break;
+        case 'EM_ENTREGA': delivery++; break;
+      }
+    }
+    return { novo, prep: received + preparing, separating, ready, delivery };
+  }, [orders]);
 
-  const allNavLinks = [
+  const allNavLinks = useMemo(() => [
     { to: '', end: true, label: 'Dashboard', icon: <LayoutDashboard size={18} />, roles: ['ADMIN'] },
     { to: 'atendimento', label: 'Frente de Caixa', icon: <ShoppingCart size={18} />, roles: ['ADMIN', 'GERENTE', 'ATENDENTE'] },
-    { to: 'recebimento', label: 'Receber', icon: <Inbox size={18} />, count: newOrdersCount, roles: ['ADMIN', 'GERENTE', 'RECEBIMENTO'] },
-    { to: 'preparacao', label: 'Preparo', icon: <ChefHat size={18} />, count: receivingCount + preparingCount, roles: ['ADMIN', 'GERENTE', 'PREPARACAO'] },
-    { to: 'separacao', label: 'Separação', icon: <PackageSearch size={18} />, count: separatingCount, roles: ['ADMIN', 'GERENTE', 'SEPARACAO'] },
-    { to: 'prontos', label: 'Prontos', icon: <CheckCircle size={18} />, count: readyCount, roles: ['ADMIN', 'GERENTE', 'ENTREGA'] },
-    { to: 'entregas', label: 'Entregas', icon: <Bike size={18} />, count: deliveryCount, roles: ['ADMIN', 'GERENTE', 'ENTREGA'] },
-  ];
+    { to: 'recebimento', label: 'Receber', icon: <Inbox size={18} />, count: counts.novo, roles: ['ADMIN', 'GERENTE', 'RECEBIMENTO'] },
+    { to: 'preparacao', label: 'Preparo', icon: <ChefHat size={18} />, count: counts.prep, roles: ['ADMIN', 'GERENTE', 'PREPARACAO'] },
+    { to: 'separacao', label: 'Separação', icon: <PackageSearch size={18} />, count: counts.separating, roles: ['ADMIN', 'GERENTE', 'SEPARACAO'] },
+    { to: 'prontos', label: 'Prontos', icon: <CheckCircle size={18} />, count: counts.ready, roles: ['ADMIN', 'GERENTE', 'ENTREGA'] },
+    { to: 'entregas', label: 'Entregas', icon: <Bike size={18} />, count: counts.delivery, roles: ['ADMIN', 'GERENTE', 'ENTREGA'] },
+  ], [counts]);
 
   const currentRole = activeRole || profile?.role || 'ADMIN';
 
@@ -121,6 +130,7 @@ export const Sidebar: React.FC = () => {
           </div>
           <div className="flex items-center gap-2">
             <select
+              aria-label="Selecionar setor do funcionário"
               value={currentRole}
               onChange={(e) => setActiveRole(e.target.value)}
               className="bg-[#080508] border border-[#C9963C]/30 text-[#C9963C] rounded-lg p-1.5 outline-none text-[11px] font-bold"
@@ -130,7 +140,9 @@ export const Sidebar: React.FC = () => {
               ))}
             </select>
             <button
+              type="button"
               onClick={() => logoutOpEmployee()}
+              aria-label="Bloquear terminal e sair"
               className="p-1.5 bg-red-950/60 text-red-300 border border-red-500/30 rounded-lg text-xs font-bold"
               title="Bloquear Terminal / Sair"
             >
@@ -185,4 +197,5 @@ export const Sidebar: React.FC = () => {
       </nav>
     </>
   );
-};
+});
+Sidebar.displayName = 'Sidebar';
